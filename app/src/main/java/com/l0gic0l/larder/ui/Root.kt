@@ -1,5 +1,21 @@
 package com.l0gic0l.larder.ui
 
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -292,11 +308,30 @@ private fun Home(
         },
     ) {
         val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+        // Folded, an item or a receipt has the page to itself: it brings its own bar, and the scan button would cover its actions.
+        var detailAlone by remember { mutableStateOf(false) }
+        val alone = detailAlone && !searching && (tab == Tab.PANTRY || tab == Tab.THINGS || tab == Tab.RECEIPTS)
+        // The scan button gives up its label while the list moves up, and gets it back on the way down.
+        var scanLabel by remember(tab) { mutableStateOf(true) }
+        val scanScroll = remember(tab) {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (consumed.y < -2f) scanLabel = false else if (consumed.y > 2f) scanLabel = true
+                    return Offset.Zero
+                }
+            }
+        }
+        // The first visit to a page is the one its cards rise for.
+        val visited = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<Int>() }
         Scaffold(
-            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
+            modifier = Modifier.nestedScroll(scroll.nestedScrollConnection).nestedScroll(scanScroll),
             topBar = {
                 if (searching) SearchBarTop(main, onClose = { searching = false; main.query.value = "" })
-                else TopAppBar(
+                else AnimatedVisibility(
+                    !alone,
+                    enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                ) { TopAppBar(
                     title = { Text(if (tab == Tab.HOME) "Larder" else tab.label) },
                     scrollBehavior = scroll,
                     actions = {
@@ -305,38 +340,49 @@ private fun Home(
                         IconButton({ adding = true }) { Icon(Icons.Filled.Add, "Add item") }
                         IconButton(onSettings) { Icon(Icons.Filled.Settings, "Settings") }
                     },
-                )
+                ) }
             },
             snackbarHost = { SnackbarHost(snackbar) },
             floatingActionButton = {
-                if (!searching && tab != Tab.LIST && tab != Tab.INSIGHTS) {
+                AnimatedVisibility(
+                    !searching && !alone && tab != Tab.LIST && tab != Tab.INSIGHTS,
+                    enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+                ) {
                     ExtendedFloatingActionButton(
                         onClick = onScan,
-                        icon = { Icon(Icons.Filled.DocumentScanner, null) },
+                        expanded = scanLabel,
+                        icon = { Icon(Icons.Filled.DocumentScanner, if (scanLabel) null else "Scan receipt") },
                         text = { Text("Scan receipt") },
                     )
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
         ) { pad ->
-            Column(Modifier.padding(pad)) {
-                if (!searching) com.l0gic0l.larder.ui.scan.QueueBar(queue, onOpenJob)
+            // Without the bar the page still starts under the status bar, and what it holds need not leave room for that again.
+            val top = maxOf(pad.calculateTopPadding(), WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+            val inner = PaddingValues(top = top, bottom = pad.calculateBottomPadding())
+            Column(Modifier.padding(inner).consumeWindowInsets(inner)) {
+                if (!searching && !alone) com.l0gic0l.larder.ui.scan.QueueBar(queue, onOpenJob)
                 androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                 if (searching) {
                     SearchResults(main) { id -> openItem = id }
                 } else TabPages(tab.ordinal) { shown ->
                     // While one page slides out for another, only the one that stays may take what is to be opened.
                     val here = shown == tab.ordinal
+                    val first = remember { shown !in visited }
+                    LaunchedEffect(shown) { if (first) visited += shown }
+                    val onAlone: (Boolean) -> Unit = { if (here) detailAlone = it }
                     when (Tab.entries[shown]) {
-                    Tab.PANTRY -> ItemsListDetail(main, openItem.takeIf { here }, onConsumed = { openItem = null }, onOpenReceipt = { jumpToReceipt = it; tab = Tab.RECEIPTS }) { sel, open ->
+                    Tab.PANTRY -> ItemsListDetail(main, openItem.takeIf { here }, onAlone, onConsumed = { openItem = null }, onOpenReceipt = { jumpToReceipt = it; tab = Tab.RECEIPTS }) { sel, open ->
                         PantryList(main, active, sel, undo, open, onRecipes = { onChat(CookIdeas.MORE_IDEAS_PROMPT) }, onScan = onScan)
                     }
-                    Tab.THINGS -> ItemsListDetail(main, openItem.takeIf { here }, onConsumed = { openItem = null }, onOpenReceipt = { jumpToReceipt = it; tab = Tab.RECEIPTS }) { sel, open ->
+                    Tab.THINGS -> ItemsListDetail(main, openItem.takeIf { here }, onAlone, onConsumed = { openItem = null }, onOpenReceipt = { jumpToReceipt = it; tab = Tab.RECEIPTS }) { sel, open ->
                         ThingsList(main, active, sel, undo, open, onScan = onScan)
                     }
-                    Tab.RECEIPTS -> ReceiptsListDetail(main, receipts, jumpToReceipt.takeIf { here }, onConsumed = { jumpToReceipt = null }, onScan = onScan)
+                    Tab.RECEIPTS -> ReceiptsListDetail(main, receipts, jumpToReceipt.takeIf { here }, onAlone, onConsumed = { jumpToReceipt = null }, onScan = onScan)
                     Tab.LIST -> ShoppingScreen(main, shopping, restock, prices)
-                    Tab.INSIGHTS -> InsightsScreen(stats, hasData = !receipts.isNullOrEmpty(), prices = prices, budget = settings.monthlyBudget)
+                    Tab.INSIGHTS -> InsightsScreen(stats, hasData = !receipts.isNullOrEmpty(), prices = prices, budget = settings.monthlyBudget, arrive = first)
                     Tab.HOME -> HomeScreen(
                         vm = main, undo = undo,
                         overview = overview, stock = active.orEmpty(), shopping = shopping, stats = stats, budget = settings.monthlyBudget,
@@ -346,7 +392,7 @@ private fun Home(
                         onGo = { tab = it },
                         onCook = { onChat(CookIdeas.recipePrompt(it)) },
                         onMoreIdeas = { onChat(CookIdeas.MORE_IDEAS_PROMPT) },
-                        onScan = onScan,
+                        onScan = onScan, arrive = first,
                     )
                     }
                 }
@@ -394,6 +440,8 @@ private fun Home(
 private fun ItemsListDetail(
     main: MainViewModel,
     externalOpen: Long?,
+    /** Told whether a detail has the page to itself, as it does when folded. */
+    onAlone: (Boolean) -> Unit,
     onConsumed: () -> Unit,
     onOpenReceipt: (Long) -> Unit,
     list: @Composable (selected: Long?, open: (Long) -> Unit) -> Unit,
@@ -403,6 +451,8 @@ private fun ItemsListDetail(
     val open: (Long) -> Unit = { id -> scope.launch { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, id) } }
     LaunchedEffect(externalOpen) { externalOpen?.let { open(it); onConsumed() } }
     val selected = navigator.currentDestination?.contentKey
+    val alone = selected != null && navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Hidden
+    SideEffect { onAlone(alone) }
     val detailHidden = navigator.scaffoldValue[ListDetailPaneScaffoldRole.Detail] == PaneAdaptedValue.Hidden
     NavigableListDetailPaneScaffold(
         navigator = navigator,
@@ -410,8 +460,7 @@ private fun ItemsListDetail(
         detailPane = {
             AnimatedPane {
                 if (selected != null) {
-                    val showBack = navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Hidden
-                    ItemDetailPane(main, selected, showBack = showBack, onBack = { scope.launch { navigator.navigateBack() } }, onOpenReceipt = onOpenReceipt)
+                    ItemDetailPane(main, selected, showBack = alone, onBack = { scope.launch { navigator.navigateBack() } }, onOpenReceipt = onOpenReceipt)
                 } else if (!detailHidden) {
                     com.l0gic0l.larder.ui.components.EmptyState("👈", "Pick something", "Details, dates and actions show up here.")
                 }
@@ -425,6 +474,8 @@ private fun ReceiptsListDetail(
     main: MainViewModel,
     receipts: List<com.l0gic0l.larder.data.ReceiptSummary>?,
     externalOpen: Long?,
+    /** Told whether a detail has the page to itself, as it does when folded. */
+    onAlone: (Boolean) -> Unit,
     onConsumed: () -> Unit,
     onScan: () -> Unit,
 ) {
@@ -435,6 +486,8 @@ private fun ReceiptsListDetail(
         externalOpen?.let { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, it); onConsumed() }
     }
     val selected = navigator.currentDestination?.contentKey
+    val alone = selected != null && navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Hidden
+    SideEffect { onAlone(alone) }
     NavigableListDetailPaneScaffold(
         navigator = navigator,
         listPane = {
@@ -445,8 +498,9 @@ private fun ReceiptsListDetail(
         detailPane = {
             AnimatedPane {
                 if (selected != null) {
-                    val showBack = navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Hidden
-                    ReceiptDetailPane(main, selected, showBack, onBack = { scope.launch { navigator.navigateBack() } }, onOpenItem = { itemOverlay = it })
+                    ReceiptDetailPane(main, selected, alone, onBack = { scope.launch { navigator.navigateBack() } }, onOpenItem = { itemOverlay = it })
+                } else if (!receipts.isNullOrEmpty() && navigator.scaffoldValue[ListDetailPaneScaffoldRole.Detail] != PaneAdaptedValue.Hidden) {
+                    com.l0gic0l.larder.ui.components.EmptyState("👈", "Pick a receipt", "Its photos and everything on it show up here.")
                 }
             }
         },

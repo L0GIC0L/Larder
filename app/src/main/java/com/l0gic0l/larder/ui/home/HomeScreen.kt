@@ -1,5 +1,9 @@
 package com.l0gic0l.larder.ui.home
 
+import com.l0gic0l.larder.ui.components.ScanReceiptButton
+import com.l0gic0l.larder.ui.components.BudgetBar
+import com.l0gic0l.larder.ui.expressive.arriving
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -21,12 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -88,15 +90,19 @@ fun HomeScreen(
     onCook: (CookIdea) -> Unit,
     onMoreIdeas: () -> Unit,
     onScan: () -> Unit,
+    /** The cards rise into place: only the first time Home is shown, not after every change of tab. */
+    arrive: Boolean = false,
 ) {
     if (empty) {
         EmptyState("🧺", "Nothing in stock yet", "Scan a grocery receipt to see what to use up and cook.") {
-            AssistChip(onScan, label = { Text("Scan a receipt") })
+            ScanReceiptButton(onScan)
         }
         return
     }
     if (overview == null) return
     // One column folded, two side by side unfolded.
+    @Composable
+    fun Arriving(index: Int, content: @Composable () -> Unit) = Box(if (arrive) Modifier.arriving(index) else Modifier) { content() }
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(320.dp),
         modifier = Modifier.fillMaxSize(),
@@ -104,19 +110,19 @@ fun HomeScreen(
         verticalItemSpacing = 12.dp,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "soon") { UseSoonCard(vm, undo, overview, onOpenItem, onGo) }
+        item(key = "soon") { Arriving(0) { UseSoonCard(vm, undo, overview, onOpenItem, onGo) } }
         item(key = "cook") {
             val byId = remember(stock) { stock.associateBy { it.id } }
-            CookCard(overview.ideas, onCook, onMoreIdeas) { used ->
+            Arriving(1) { CookCard(overview.ideas, onCook, onMoreIdeas) { used ->
                 // Each one as if swiped: on the shopping list if that's switched on, and all back with Undo.
                 val food = used.mapNotNull { byId[it] }
                 food.forEach { vm.setStatus(it, ItemStatus.USED) }
                 undo.show(if (food.size == 1) "${food[0].name}: used up" else "${food.size} items used up") { food.forEach(vm::restore) }
-            }
+            } }
         }
-        if (overview.returns.isNotEmpty()) item(key = "returns") { ReturnsCard(overview.returns, onOpenItem) }
-        item(key = "list") { ShoppingCard(shopping.filter { !it.done }) { onGo(Tab.LIST) } }
-        if (hasReceipts) item(key = "month") { MonthCard(stats, budget) { onGo(Tab.INSIGHTS) } }
+        if (overview.returns.isNotEmpty()) item(key = "returns") { Arriving(2) { ReturnsCard(overview.returns, onOpenItem) } }
+        item(key = "list") { Arriving(3) { ShoppingCard(shopping.filter { !it.done }) { onGo(Tab.LIST) } } }
+        if (hasReceipts) item(key = "month") { Arriving(4) { MonthCard(stats, budget, arrive) { onGo(Tab.INSIGHTS) } } }
     }
 }
 
@@ -226,19 +232,14 @@ private fun ShoppingCard(open: List<ShoppingEntity>, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MonthCard(stats: Stats, budget: Int, onClick: () -> Unit) {
+private fun MonthCard(stats: Stats, budget: Int, animate: Boolean, onClick: () -> Unit) {
     val today = LocalDate.now()
     HomeCard("Spent in ${today.format(DateTimeFormatter.ofPattern("MMMM"))}", onClick = onClick) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stats.monthSpend.asMoney(), style = MaterialTheme.typography.headlineSmall)
             if (budget > 0) {
                 val over = stats.monthSpend > budget
-                LinearWavyProgressIndicator(
-                    progress = { (stats.monthSpend / budget).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
+                BudgetBar((stats.monthSpend / budget).toFloat(), over, animate)
                 Text(
                     budgetLeft(stats.monthSpend, budget, today),
                     style = MaterialTheme.typography.bodyMedium,

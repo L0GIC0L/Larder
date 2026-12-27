@@ -1,5 +1,8 @@
 package com.l0gic0l.larder.ui.receipts
 
+import androidx.compose.animation.animateContentSize
+import com.l0gic0l.larder.ui.components.ScanReceiptButton
+import com.l0gic0l.larder.ui.components.StackRow
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
@@ -34,14 +37,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -75,7 +75,6 @@ import com.l0gic0l.larder.ui.components.ExpiryPill
 import com.l0gic0l.larder.ui.components.SectionHeader
 import com.l0gic0l.larder.ui.components.asMoney
 import com.l0gic0l.larder.ui.components.long
-import com.l0gic0l.larder.ui.expressive.stackShape
 import com.l0gic0l.larder.ui.theme.Mono
 import com.l0gic0l.larder.ui.theme.corner
 import java.io.File
@@ -90,7 +89,7 @@ fun ReceiptList(
 ) {
     if (receipts != null && receipts.isEmpty()) {
         EmptyState("🧾", "No receipts yet", "Scanned receipts are kept here with their photos.") {
-            AssistChip(onScan, label = { Text("Scan a receipt") })
+            ScanReceiptButton(onScan)
         }
         return
     }
@@ -106,21 +105,18 @@ fun ReceiptList(
                 )
             }
             itemsIndexed(list, key = { _, r -> r.id }) { i, r ->
-                ListItem(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(stackShape(i, list.size)).clickable { onOpen(r.id) },
-                    colors = ListItemDefaults.colors(
-                        containerColor = if (r.id == selectedId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                    ),
-                    leadingContent = {
+                StackRow(
+                    i, list.size, onClick = { onOpen(r.id) }, modifier = Modifier.animateItem(), selected = r.id == selectedId,
+                    leading = { active ->
                         val img = r.imagePaths.split('|').firstOrNull { it.isNotBlank() }
                         if (img != null) AsyncImage(
                             model = File(img), contentDescription = null, contentScale = ContentScale.Crop,
                             modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.small),
-                        ) else EmojiBadge("🧾", 48.dp)
+                        ) else EmojiBadge("🧾", 48.dp, active)
                     },
-                    headlineContent = { Text(r.store, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text("${r.date.long()} · ${r.itemCount} items") },
-                    trailingContent = { Text(r.total?.asMoney() ?: "—", style = MaterialTheme.typography.titleMedium) },
+                    headline = { Text(r.store, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supporting = { Text("${r.date.long()} · ${r.itemCount} items") },
+                    trailing = { Text(r.total?.asMoney() ?: "—", style = MaterialTheme.typography.titleMedium) },
                 )
             }
         }
@@ -173,13 +169,12 @@ fun ReceiptDetailPane(
             }
             item { SectionHeader("Items", items.size) }
             itemsIndexed(items, key = { _, i -> i.id }) { at, i ->
-                ListItem(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp).clip(stackShape(at, items.size)).clickable { onOpenItem(i.id) },
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    leadingContent = { CategoryBadge(i.category, 36.dp) },
-                    headlineContent = { Text(i.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text(i.rawName.ifBlank { i.category.label }, style = Mono) },
-                    trailingContent = {
+                StackRow(
+                    at, items.size, onClick = { onOpenItem(i.id) },
+                    leading = { active -> CategoryBadge(i.category, 36.dp, active) },
+                    headline = { Text(i.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supporting = { Text(i.rawName.ifBlank { i.category.label }, style = Mono) },
+                    trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ExpiryPill(i); Spacer(Modifier.width(8.dp))
                             Text(i.price.asMoney(), style = MaterialTheme.typography.labelLarge)
@@ -248,7 +243,7 @@ fun TranscriptCard(text: String, open: Boolean, onToggle: () -> Unit) {
         shape = corner(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Transcript", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 4.dp))
                 IconButton({ clipboard.setText(AnnotatedString(text)); Toast.makeText(ctx, "Transcript copied", Toast.LENGTH_SHORT).show() }) {

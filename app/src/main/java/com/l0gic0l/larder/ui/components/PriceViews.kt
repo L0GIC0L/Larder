@@ -34,7 +34,7 @@ fun PriceRow(title: String, detail: String, figure: String, figureColor: Color =
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(figure, style = MaterialTheme.typography.labelLarge, color = figureColor, fontWeight = FontWeight.SemiBold)
     }
@@ -61,7 +61,7 @@ fun StoreComparisonRow(c: StoreComparison) {
 /** Past purchases of the same thing, newest first, with the change from one to the next. */
 @Composable
 fun PriceHistoryCard(history: List<Purchase>) {
-    Card(shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(Modifier.fillMaxWidth(), shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val shown = history.take(8)
             shown.forEachIndexed { i, p ->
@@ -70,7 +70,7 @@ fun PriceHistoryCard(history: List<Purchase>) {
                 PriceRow(
                     p.date.short() + (if (p.store.isNotBlank()) " · ${p.store}" else ""),
                     listOf(p.brand, if (p.quantity != 1.0) "${"%.2f".format(p.quantity).trimEnd('0').trimEnd('.')} for ${p.price.asMoney()}" else "")
-                        .filter { it.isNotBlank() }.joinToString(" · ").ifBlank { " " },
+                        .filter { it.isNotBlank() }.joinToString(" · "),
                     p.unitLabel() + (change?.let { (if (it > 0) "  ▲" else "  ▼") + pct(it) } ?: ""),
                     when {
                         change == null -> MaterialTheme.colorScheme.onSurface

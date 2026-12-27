@@ -1,0 +1,1 @@
+A clearer item page: one bar, even buttons, and nothing covering them. Insights fills an unfolded screen with two columns, and its bars grow into place. Rows, badges and counts move when you touch them, and the scan button steps aside while you scroll. Reduce motion still switches this off.
