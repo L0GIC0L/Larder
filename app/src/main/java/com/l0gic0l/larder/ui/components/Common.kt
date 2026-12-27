@@ -1,5 +1,19 @@
 package com.l0gic0l.larder.ui.components
 
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import com.l0gic0l.larder.ui.expressive.arriving
+import com.l0gic0l.larder.ui.expressive.Fitting
+import com.l0gic0l.larder.ui.expressive.RollingText
+import com.l0gic0l.larder.ui.expressive.MorphShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.graphics.shapes.Morph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,13 +80,19 @@ fun relativeDays(date: LocalDate, today: LocalDate = LocalDate.now()): String {
 
 /** Tonal badge with the category emoji. */
 @Composable
-fun CategoryBadge(category: Category, size: Dp = 44.dp) = EmojiBadge(category.emoji, size)
+fun CategoryBadge(category: Category, size: Dp = 44.dp, active: Boolean = false) = EmojiBadge(category.emoji, size, active)
 
-/** An emoji on one of Material's expressive shapes. */
+/** An emoji on one of Material's expressive shapes, which rounds off while [active]. */
 @Composable
-fun EmojiBadge(emoji: String, size: Dp = 44.dp) {
+fun EmojiBadge(emoji: String, size: Dp = 44.dp, active: Boolean = false) {
+    val morph = remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Circle) }
+    val progress by animateFloatAsState(if (active) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "badge")
+    val color by animateColorAsState(
+        if (active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+        MaterialTheme.motionScheme.fastEffectsSpec(), label = "badgeColor",
+    )
     Box(
-        Modifier.size(size).background(MaterialTheme.colorScheme.secondaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+        Modifier.size(size).background(color, MorphShape(morph, progress)),
         contentAlignment = Alignment.Center,
     ) { Text(emoji, fontSize = (size.value * 0.48f).sp) }
 }
@@ -133,7 +152,8 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, emphas
         color = if (emphasis) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall)
+            // A count rolls to its next value; an amount of money may need to shrink to fit.
+            if (value.length <= 4) RollingText(value) else Fitting(value, style = MaterialTheme.typography.headlineSmall)
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -146,12 +166,22 @@ fun EmptyState(emoji: String, title: String, body: String, modifier: Modifier = 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        EmojiBadge(emoji, 112.dp)
+        Box(Modifier.arriving(0)) { EmojiBadge(emoji, 112.dp) }
         Spacer(Modifier.height(20.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(title, Modifier.arriving(1), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        if (action != null) { Spacer(Modifier.height(16.dp)); action() }
+        Text(body, Modifier.arriving(2), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (action != null) { Spacer(Modifier.height(16.dp)); Box(Modifier.arriving(3)) { action() } }
+    }
+}
+
+/** What an empty page offers to do about it. */
+@Composable
+fun ScanReceiptButton(onScan: () -> Unit) {
+    Button(onScan, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+        Icon(Icons.Filled.DocumentScanner, null, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+        Text("Scan a receipt")
     }
 }
 

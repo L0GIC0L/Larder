@@ -1,8 +1,14 @@
 package com.l0gic0l.larder.ui.item
 
+import com.l0gic0l.larder.ui.components.growth
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +37,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -128,7 +133,7 @@ fun ItemDetailPane(
             }
 
             if (it.status != ItemStatus.ACTIVE) {
-                Card(shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                Card(Modifier.fillMaxWidth(), shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)) {
                     Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("${it.status.label}${it.statusDate?.let { d -> " · ${d.long()}" } ?: ""}", Modifier.weight(1f))
                         TextButton({ vm.setStatus(it, ItemStatus.ACTIVE) }) { Icon(Icons.Filled.Restore, null); Spacer(Modifier.width(6.dp)); Text("Back in stock") }
@@ -141,26 +146,33 @@ fun ItemDetailPane(
 
             if (it.status == ItemStatus.ACTIVE) {
                 Text("Actions", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val actions = buildList {
                     if (it.kind == Kind.FOOD) {
-                        Action(Icons.Filled.CheckCircle, "Used up") { vm.setStatus(it, ItemStatus.USED) }
-                        Action(Icons.Filled.DeleteSweep, "Thrown out") { vm.setStatus(it, ItemStatus.WASTED) }
-                        if (it.openedDate == null) Action(Icons.Filled.LockOpen, "Opened") { vm.opened(it) }
-                        if (it.storage != Storage.FRIDGE) Action(Icons.Filled.Kitchen, "To fridge") { vm.move(it, Storage.FRIDGE) }
-                        if (it.storage != Storage.FREEZER) Action(Icons.Filled.AcUnit, "Freeze it") { vm.move(it, Storage.FREEZER) }
-                        if (it.storage != Storage.PANTRY) Action(Icons.Filled.Inventory2, "To pantry") { vm.move(it, Storage.PANTRY) }
+                        add(Action(Icons.Filled.CheckCircle, "Used up") { vm.setStatus(it, ItemStatus.USED) })
+                        add(Action(Icons.Filled.DeleteSweep, "Thrown out") { vm.setStatus(it, ItemStatus.WASTED) })
+                        if (it.openedDate == null) add(Action(Icons.Filled.LockOpen, "Opened") { vm.opened(it) })
+                        if (it.storage != Storage.FRIDGE) add(Action(Icons.Filled.Kitchen, "To fridge") { vm.move(it, Storage.FRIDGE) })
+                        if (it.storage != Storage.FREEZER) add(Action(Icons.Filled.AcUnit, "Freeze it") { vm.move(it, Storage.FREEZER) })
+                        if (it.storage != Storage.PANTRY) add(Action(Icons.Filled.Inventory2, "To pantry") { vm.move(it, Storage.PANTRY) })
                     } else if (it.kind == Kind.CONSUMABLE) {
-                        Action(Icons.Filled.CheckCircle, "Used up") { vm.setStatus(it, ItemStatus.USED) }
+                        add(Action(Icons.Filled.CheckCircle, "Used up") { vm.setStatus(it, ItemStatus.USED) })
                     } else {
-                        Action(Icons.AutoMirrored.Filled.AssignmentReturn, "Returned") { vm.setStatus(it, ItemStatus.RETURNED) }
-                        Action(Icons.Filled.DeleteSweep, "Sold / gone") { vm.setStatus(it, ItemStatus.GONE) }
+                        add(Action(Icons.AutoMirrored.Filled.AssignmentReturn, "Returned") { vm.setStatus(it, ItemStatus.RETURNED) })
+                        add(Action(Icons.Filled.DeleteSweep, "Sold / gone") { vm.setStatus(it, ItemStatus.GONE) })
                     }
-                    Action(Icons.Filled.AddShoppingCart, "Add to list") { vm.setStatus(it, it.status, addToList = true) }
+                    add(Action(Icons.Filled.AddShoppingCart, "Add to list") { vm.setStatus(it, it.status, addToList = true) })
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    actions.chunked(2).forEachIndexed { row, pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEachIndexed { i, a -> ActionButton(a, main = row == 0 && i == 0, Modifier.weight(1f)) }
+                        }
+                    }
                 }
             }
 
             Text("Purchase", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            Card(shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Card(Modifier.fillMaxWidth(), shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Fact("Bought", "${it.purchaseDate.long()} (${relativeDays(it.purchaseDate)})")
                     if (it.store.isNotBlank()) Fact("Store", it.store)
@@ -210,9 +222,20 @@ private fun Gone(showBack: Boolean, onBack: () -> Unit) {
     }
 }
 
+private class Action(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+
+/** The [main] action, the one most food ends with, is filled; its shape changes while pressed. */
 @Composable
-private fun Action(icon: ImageVector, label: String, onClick: () -> Unit) {
-    FilledTonalButton(onClick) { Icon(icon, null); Spacer(Modifier.width(8.dp)); Text(label) }
+private fun ActionButton(action: Action, main: Boolean, modifier: Modifier) {
+    Button(
+        action.onClick,
+        shapes = ButtonDefaults.shapes(),
+        modifier = modifier.heightIn(min = 48.dp),
+        colors = if (main) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Icon(action.icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(action.label, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable
@@ -228,7 +251,7 @@ private fun ExpiryCard(item: ItemEntity, onScan: () -> Unit) {
     val today = LocalDate.now()
     val exp = item.expiryDate
     val f = LocalFreshness.current
-    Card(shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Card(Modifier.fillMaxWidth(), shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -246,8 +269,9 @@ private fun ExpiryCard(item: ItemEntity, onScan: () -> Unit) {
                 val life = ChronoUnit.DAYS.between(item.purchaseDate, exp).coerceAtLeast(1)
                 val left = ChronoUnit.DAYS.between(today, exp).coerceIn(0, life)
                 val frac = left.toFloat() / life
+                val grown = growth()
                 LinearProgressIndicator(
-                    progress = { frac }, modifier = Modifier.fillMaxWidth(),
+                    progress = { (frac * grown()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(),
                     color = when { frac <= 0f -> f.onExpired; frac < 0.25f -> f.onSoon; else -> MaterialTheme.colorScheme.primary },
                 )
             }
@@ -260,7 +284,7 @@ private fun ExpiryCard(item: ItemEntity, onScan: () -> Unit) {
 private fun OwnershipCard(item: ItemEntity) {
     val today = LocalDate.now()
     if (item.returnBy == null && item.warrantyUntil == null) return
-    Card(shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Card(Modifier.fillMaxWidth(), shape = corner(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item.returnBy?.let { d ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,10 @@
 package com.l0gic0l.larder.ui.pantry
 
+import com.l0gic0l.larder.ui.components.ScanReceiptButton
+import com.l0gic0l.larder.ui.expressive.pressedStackShape
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,7 +65,6 @@ import com.l0gic0l.larder.ui.components.SectionHeader
 import com.l0gic0l.larder.ui.components.StatTile
 import com.l0gic0l.larder.ui.components.asMoney
 import com.l0gic0l.larder.ui.components.short
-import com.l0gic0l.larder.ui.expressive.stackShape
 import com.l0gic0l.larder.ui.theme.LocalFreshness
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -94,7 +98,7 @@ fun PantryList(
 
     if (items != null && food.isEmpty()) {
         EmptyState("🥫", "Your pantry is empty", "Scan a grocery receipt to fill it.") {
-            AssistChip(onScan, label = { Text("Scan a receipt") })
+            ScanReceiptButton(onScan)
         }
         return
     }
@@ -155,7 +159,7 @@ fun ThingsList(
     val things = items.orEmpty().filter { it.kind == Kind.CONSUMABLE || it.kind == Kind.DURABLE }
     if (items != null && things.isEmpty()) {
         EmptyState("🧰", "Nothing here yet", "Things that aren't food go here, with return windows and warranties.") {
-            AssistChip(onScan, label = { Text("Scan a receipt") })
+            ScanReceiptButton(onScan)
         }
         return
     }
@@ -189,15 +193,22 @@ fun ThingsList(
 /** Items in a stack of cards, each to swipe on its own. */
 private fun LazyListScope.stack(vm: MainViewModel, list: List<ItemEntity>, selectedId: Long?, undo: UndoBar, onOpen: (Long) -> Unit) =
     itemsIndexed(list, key = { _, item -> item.id }) { i, item ->
-        val shape = stackShape(i, list.size)
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val shape = pressedStackShape(i, list.size, pressed || item.id == selectedId)
         Box(Modifier.animateItem().padding(horizontal = 16.dp, vertical = 1.dp)) {
-            SwipeRow(vm, item, undo, shape) { ItemRow(item, item.id == selectedId, shape, onOpen) }
+            SwipeRow(vm, item, undo, shape) { ItemRow(item, item.id == selectedId, shape, onOpen, interaction) }
         }
     }
 
 @Composable
-fun ItemRow(item: ItemEntity, selected: Boolean, shape: Shape, onOpen: (Long) -> Unit) {
+fun ItemRow(item: ItemEntity, selected: Boolean, shape: Shape, onOpen: (Long) -> Unit, interaction: MutableInteractionSource = remember { MutableInteractionSource() }) {
     val today = LocalDate.now()
+    val pressed by interaction.collectIsPressedAsState()
+    val container by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        MaterialTheme.motionScheme.defaultEffectsSpec(), label = "row",
+    )
     val supporting = buildList {
         if (item.kind == Kind.FOOD) add(item.storage.label)
         if (item.brand.isNotBlank()) add(item.brand)
@@ -208,11 +219,9 @@ fun ItemRow(item: ItemEntity, selected: Boolean, shape: Shape, onOpen: (Long) ->
     ListItem(
         modifier = Modifier
             .clip(shape)
-            .clickable { onOpen(item.id) },
-        colors = ListItemDefaults.colors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        ),
-        leadingContent = { CategoryBadge(item.category) },
+            .clickable(interaction, LocalIndication.current) { onOpen(item.id) },
+        colors = ListItemDefaults.colors(containerColor = container),
+        leadingContent = { CategoryBadge(item.category, active = pressed || selected) },
         headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(supporting, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         trailingContent = {
