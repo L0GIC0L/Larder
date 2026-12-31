@@ -31,11 +31,15 @@ What Larder could do next, in the order it is worth doing. What is out is in the
 
 - [x] A week of meals from what is there, soonest first
 
+## 1.8: what is in your hand
+
+- [x] Name, kind and use-by date from a photo of the package, better with a Tritomite that looks at pictures
+
 ## Next
 
-- [ ] **Reading a package.** Name and date from one photo, once Tritomite can look at pictures.
 - [ ] **A shared household.** Two phones with one pantry over a synced folder, without an account.
 
 ## Open until tried on a phone
 
+- How well the AI names a package from a photo, and how long it takes
 - How quick the AI decodes a long receipt, with either size of the model
