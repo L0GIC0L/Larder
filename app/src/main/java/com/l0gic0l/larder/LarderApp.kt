@@ -37,6 +37,7 @@ class AppContainer(app: Application) {
     val onlineLookup = OnlineLookup(app)
     val enricher = Enricher(catalog, db.aliases(), llm) { if (settings.current().onlineBarcodes) onlineLookup else null }
     val ocr = Ocr(app)
+    val packages = com.l0gic0l.larder.data.PackageReader(app, ocr, llm)
     val backup = Backup(app, db, settings)
     val backupFolder = BackupFolder(app, settings, backup)
     val queue = ScanQueue(app, repo, ocr, enricher, llm, settings) { name, text -> backupFolder.writeLog(name, text) }

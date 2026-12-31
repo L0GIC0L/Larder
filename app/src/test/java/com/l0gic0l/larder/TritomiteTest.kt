@@ -48,9 +48,14 @@ class TritomiteTest {
         var refuse: String? = null
         var asked: Bundle? = null
         var stopped = false
-        override fun state() = Bundle().apply { putInt(Jobs.VERSION_KEY, 1); putStringArray(Jobs.READY, parts.toTypedArray()); putString(Jobs.MODEL, "Gemma") }
+        var version = 1
+        var blind = false
+        val jobs = mutableListOf<String>()
+        override fun state() = Bundle().apply { putInt(Jobs.VERSION_KEY, version); putStringArray(Jobs.READY, parts.toTypedArray()); putString(Jobs.MODEL, "Gemma") }
         override fun work(job: String, s: Bundle, input: ParcelFileDescriptor?, output: ParcelFileDescriptor?, answer: IAnswer) {
             asked = s
+            jobs += job
+            if (job == Jobs.LOOK && blind) { answer.failed("The model can't look at pictures here"); return }
             if (job == Jobs.GIVE) {
                 refuse?.let { answer.failed(it); return }
                 given += "${s.getString(Jobs.PART)} ${s.getString(Jobs.FILE)} ${s.getLong(Jobs.SIZE)} ${s.getString(Jobs.NAME)}"
@@ -101,6 +106,28 @@ class TritomiteTest {
         assertEquals(listOf("a", "b"), fake.asked!!.getStringArray(Jobs.HISTORY)!!.toList())
         c.settings.setAi(false)
         assertFalse(llm.isAvailable())
+    }
+
+    @Test fun looksAtAPictureWhereItCan() = talk {
+        install(); fake.parts += Jobs.PART_TEXT
+        suspend fun look() = llm.look("s", { if (it) "see" else "read" }, "{}", 9) { byteArrayOf(1, 2, 3) }
+        llm.isAvailable(); assertEquals("Whole milk", look())
+        assertEquals("an older Tritomite", listOf(Jobs.WRITE), fake.jobs); assertEquals("read", fake.asked!!.getString(Jobs.PROMPT))
+        fake.version = 4; fake.jobs.clear()
+        llm.isAvailable(); look()
+        assertEquals(listOf(Jobs.LOOK), fake.jobs); assertEquals("see", fake.asked!!.getString(Jobs.PROMPT)); assertEquals("{}", fake.asked!!.getString(Jobs.FORM))
+        fake.blind = true; fake.jobs.clear()
+        assertEquals("Whole milk", look())
+        assertEquals("a model without eyes", listOf(Jobs.LOOK, Jobs.WRITE), fake.jobs)
+    }
+
+    @Test fun readsAPackage() = talk {
+        val eyes = object : com.l0gic0l.larder.ocr.Ocr(app) {
+            override suspend fun label(uri: android.net.Uri) = if (uri.path == "/lid") Label("EXP 03/27", listOf("EXP 03/27")) else Label("Whole Milk\nGreat Value\nVitamin D\nOne Gallon", listOf("Whole Milk", "Great Value"))
+        }
+        val p = com.l0gic0l.larder.data.PackageReader(app, eyes, llm).read(listOf("file:///front", "file:///lid").map(android.net.Uri::parse))!!
+        assertEquals("Whole Milk", p.name)
+        assertEquals(java.time.LocalDate.of(2027, 3, 31), p.expiry)
     }
 
     @Test fun aStoppedRequestIsAnErrorAndTheNextOneWorks() = talk {

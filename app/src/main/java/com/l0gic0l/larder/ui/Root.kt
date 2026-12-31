@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -586,6 +587,15 @@ private fun AddSheet(main: MainViewModel, onDismiss: () -> Unit, onScanReceipt: 
         val p = try { main.lookupOnline(code) } finally { looking = false }
         if (p != null) onPick(seedFrom(p)) else notFound(code)
     }
+    var reading by remember { mutableStateOf(false) }
+    val photograph = com.l0gic0l.larder.rememberDocumentScanner(pageLimit = 2) { photos ->
+        scope.launch {
+            reading = true
+            val p = try { main.readPackage(photos) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } finally { reading = false }
+            if (p == null) android.widget.Toast.makeText(ctx, "Nothing to read there. Try closer, or type it in.", android.widget.Toast.LENGTH_LONG).show()
+            else onPick(seedFrom(p.name, p.brand, p.category).let { s -> if (p.expiry != null) s.copy(expiry = p.expiry, expiryManual = true) else s })
+        }
+    }
     askOnline?.let { code ->
         var always by remember { mutableStateOf(false) }
         AlertDialog(
@@ -638,6 +648,13 @@ private fun AddSheet(main: MainViewModel, onDismiss: () -> Unit, onScanReceipt: 
                 headlineContent = { Text("Scan a barcode") },
                 supportingContent = { Text(if (looking) "Looking it up on Open Food Facts…" else "Checks the offline catalogues first") },
                 trailingContent = if (looking) ({ LoadingIndicator(Modifier.size(28.dp)) }) else null,
+            )
+            ListItem(
+                modifier = Modifier.clickable(enabled = !reading) { photograph() },
+                leadingContent = { Icon(Icons.Filled.PhotoCamera, null) },
+                headlineContent = { Text("Photograph a package") },
+                supportingContent = { Text(if (reading) "Reading the package…" else "Reads the name and the use-by date. The date can be a second photo") },
+                trailingContent = if (reading) ({ LoadingIndicator(Modifier.size(28.dp)) }) else null,
             )
             ListItem(
                 modifier = Modifier.clickable {

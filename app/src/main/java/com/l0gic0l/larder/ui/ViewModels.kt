@@ -225,6 +225,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- expiry stamp scan
     suspend fun readExpiry(uri: Uri): LocalDate? = ReceiptParser.findExpiryDate(c.ocr.plain(uri))
 
+    /** Name, kind and use-by date from photos of a package. Null if there is nothing to read on it. */
+    suspend fun readPackage(photos: List<Uri>): com.l0gic0l.larder.domain.PackageLabel? = c.packages.read(photos)
+
     // ---- settings
     /** Opens Tritomite with the model on offer, or the page to get Tritomite from. */
     fun tritomiteIntent(): Intent = c.tritomite.run { (if (state.value.writes) opening() else opening(Jobs.PART_TEXT)) ?: getting() }

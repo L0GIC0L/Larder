@@ -29,6 +29,14 @@ open class Ocr(private val context: Context) {
         return recognizer.process(image).await().text
     }
 
+    /** The words on a package, and its [lines] with the largest letters first. */
+    class Label(val text: String, val lines: List<String>)
+
+    open suspend fun label(uri: Uri): Label {
+        val text = recognizer.process(InputImage.fromFilePath(context, uri)).await()
+        return Label(text.text, text.textBlocks.flatMap { it.lines }.sortedByDescending { it.boundingBox?.height() ?: 0 }.map { it.text })
+    }
+
     private data class Piece(val text: String, val left: Int, val top: Int, val bottom: Int, val angle: Float) {
         val cy get() = (top + bottom) / 2f
         val h get() = (bottom - top).coerceAtLeast(1)

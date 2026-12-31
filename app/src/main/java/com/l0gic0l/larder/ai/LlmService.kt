@@ -4,6 +4,7 @@ import android.os.Bundle
 import com.l0gic0l.larder.data.SettingsStore
 import com.l0gic0l.tritomite.client.Jobs
 import com.l0gic0l.tritomite.client.Tritomite
+import com.l0gic0l.tritomite.client.TritomiteTrouble
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -60,6 +61,21 @@ open class LlmService(private val settings: SettingsStore, private val line: Tri
         }
     }
 
+    /**
+     * Asks about a [picture], which is only made ready when it can be sent. Without a Tritomite that looks at pictures, or a model
+     * that can, the question is asked without it. [prompt] is told which of the two it is.
+     */
+    open suspend fun look(system: String, prompt: (Boolean) -> String, form: String, maxTokens: Int, picture: suspend () -> ByteArray?): String = lock.withLock {
+        val seen = if (line.state.value.looks) picture() else null
+        if (seen != null) try {
+            return@withLock cleanup(ask(system, prompt(true), emptyList(), 0.1, maxTokens, form, seen))
+        } catch (e: TritomiteTrouble) {
+            // Somebody who stops it over there wants no second try.
+            if (e.message?.startsWith("Stopped") == true) throw e
+        }
+        cleanup(ask(system, prompt(false), emptyList(), 0.1, maxTokens, form))
+    }
+
     /** Stops whatever the model is generating right now; the caller sees an error and falls back. */
     fun cancelCurrent() { active?.cancel() }
 
@@ -73,7 +89,8 @@ open class LlmService(private val settings: SettingsStore, private val line: Tri
     }.buffer(kotlinx.coroutines.channels.Channel.UNLIMITED)
 
     private suspend fun ask(
-        system: String, prompt: String, history: List<Pair<String, String>>, temperature: Double, maxTokens: Int?, onPiece: (String) -> Unit = {},
+        system: String, prompt: String, history: List<Pair<String, String>>, temperature: Double, maxTokens: Int?, form: String? = null, picture: ByteArray? = null,
+        onPiece: (String) -> Unit = {},
     ): String {
         val ask = Bundle().apply {
             putString(Jobs.SYSTEM, system)
@@ -81,10 +98,11 @@ open class LlmService(private val settings: SettingsStore, private val line: Tri
             putStringArray(Jobs.HISTORY, history.flatMap { listOf(it.first, it.second) }.toTypedArray())
             putDouble(Jobs.TEMPERATURE, temperature)
             maxTokens?.let { putInt(Jobs.MOST, it) }
+            form?.let { putString(Jobs.FORM, it) }
         }
         _loading.value = true
         try {
-            return line.work(Jobs.WRITE, ask) { _loading.value = false; onPiece(it) }.getString(Jobs.TEXT).orEmpty()
+            return line.work(if (picture != null) Jobs.LOOK else Jobs.WRITE, ask, picture?.let { p -> { to -> to.write(p) } }) { _loading.value = false; onPiece(it) }.getString(Jobs.TEXT).orEmpty()
         } finally {
             _loading.value = false
         }

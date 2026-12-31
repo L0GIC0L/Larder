@@ -1,0 +1,1 @@
+- Photograph a package, and its name, kind and use-by date are filled in. A second photo can show the date
