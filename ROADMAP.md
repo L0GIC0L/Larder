@@ -22,14 +22,17 @@ What Larder could do next, in the order it is worth doing. What is out is in the
 - [x] What the trip will cost, and the cheapest store for all of it
 - [x] The list alone in the store, with large rows and the screen kept on
 
+## 1.6: meals of your own
+
+- [x] Your own meals on Home, with what is missing put on the list in one tap
+- [x] Leftovers go into the fridge with a date of their own
+
 ## Next
 
-- [ ] **Favorite meals.** Meals of one's own beside the built-in ones, with what is missing put on the list in one tap.
-- [ ] **Leftovers.** A cooked meal goes into the fridge with a date of its own.
+- [ ] **A week of meals** from what is there, soonest first.
 
 ## Later
 
-- [ ] **A week of meals** from what is there, soonest first.
 - [ ] **Reading a package.** Name and date from one photo, once Tritomite can look at pictures.
 - [ ] **A shared household.** Two phones with one pantry over a synced folder, without an account.
 

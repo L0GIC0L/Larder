@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.l0gic0l.larder.data.LarderDatabase
+import com.l0gic0l.larder.data.MealEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -52,6 +54,8 @@ class MigrationTest {
                 assertEquals("Greek Yogurt", a.name)
                 assertNull(a.shelfDays)
                 assertEquals(1, room.receipts().count())
+                room.meals().upsert(MealEntity(name = "Carbonara", needs = "Pasta\nEggs"))
+                assertEquals(listOf("Pasta", "Eggs"), room.meals().all().first().single().things)
             }
         } finally {
             room.close()

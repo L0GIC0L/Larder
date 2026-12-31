@@ -33,7 +33,7 @@ data class BackupInfo(
 )
 
 /**
- * One zip file with the database (receipts, items, learned corrections, shopping list) and the
+ * One zip file with the database (receipts, items, learned corrections, shopping list, meals) and the
  * receipt photos. Restoring stages the file, then the app restarts and puts it in place before the
  * database opens, so nothing is ever swapped under a running database.
  */
@@ -41,7 +41,7 @@ class Backup(private val context: Context, private val db: LarderDatabase, priva
     companion object {
         const val DB_NAME = "larder.db"
         /** The database version; a backup from an older one is upgraded when it opens. */
-        const val SCHEMA = 2
+        const val SCHEMA = 3
         private const val INFO = "backup.json"
         private const val STAGING = "restore_staging"
         private const val READY = "ready"

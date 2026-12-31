@@ -206,6 +206,29 @@ class FlowsTest {
         }
     }
 
+    @Test fun aMealTellsWhatIsMissingAndItsLeftoversAreKept() {
+        fun put(name: String, cat: Category) = runBlocking { withContext(Dispatchers.IO) { app.container.db.items().insert(ItemEntity(
+            name = name, category = cat, storage = Storage.PANTRY, purchaseDate = LocalDate.now(), expiryDate = LocalDate.now().plusDays(60),
+        )) } }
+        put("Spaghetti", Category.GRAINS)
+        runBlocking { withContext(Dispatchers.IO) { app.container.db.meals().upsert(com.l0gic0l.larder.data.MealEntity(name = "Sunday Supper", needs = "Spaghetti\nCapers")) } }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            click("Home", exact = true)
+            waitForText("Missing: Capers")
+            click("To the list")
+            waitForText("The rest is on the list")
+            put("Capers", Category.CANNED)
+            waitForText("Everything is there")
+            clickIcon("Cooked Sunday Supper")
+            click("Some is left")
+            click("Done", exact = true)
+            waitUntil("the leftovers") { items().any { it.name == "Leftover Sunday Supper" && it.expiryDate == LocalDate.now().plusDays(4) } }
+            assertEquals("nothing was ticked", 3, items().count { it.status == ItemStatus.ACTIVE })
+            click("Undo", exact = true)
+            waitUntil("no leftovers") { items().size == 2 }
+        }
+    }
+
     @Test fun sixCansAreUsedOneByOne() {
         val id = runBlocking { withContext(Dispatchers.IO) { app.container.db.items().insert(ItemEntity(
             name = "Chickpeas", category = Category.CANNED, storage = Storage.PANTRY, quantity = 3.0, price = 3.60, purchaseDate = LocalDate.now(), expiryDate = LocalDate.now().plusDays(400),
@@ -405,7 +428,7 @@ class FlowsTest {
             clickIcon("Cooked Omelette")
             // Half a dozen eggs left, but the cheese is finished.
             click("Shredded Cheddar", exact = true)
-            click("Used up", exact = true)
+            click("Done", exact = true)
             waitUntil("the cheese used up") { status("Shredded Cheddar") == ItemStatus.USED }
             assertEquals(ItemStatus.ACTIVE, status("Large Eggs"))
             click("Undo", exact = true)

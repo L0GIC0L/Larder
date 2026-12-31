@@ -14,7 +14,7 @@ data class Trip(val total: Double, val known: Int, val of: Int, val cheapest: St
 object Habits {
     /** What runs out about now, going by how often it is bought. The most overdue comes first. */
     fun due(all: List<Purchase>, today: LocalDate): List<Due> = all
-        .filter { (it.category.kind == Kind.FOOD || it.category.kind == Kind.CONSUMABLE) && it.quantity > 0 && !it.date.isAfter(today) && Prices.key(it.name).isNotBlank() }
+        .filter { (it.category.kind == Kind.FOOD || it.category.kind == Kind.CONSUMABLE) && it.quantity > 0 && !Meals.isLeftover(it.name) && !it.date.isAfter(today) && Prices.key(it.name).isNotBlank() }
         .groupBy { Prices.key(it.name) }.values.mapNotNull { same ->
             // A habit of a year ago says little about today.
             val amounts = same.filter { it.date.isAfter(today.minusDays(365)) }.groupBy { it.date }.mapValues { (_, l) -> l.sumOf { it.quantity } }.toSortedMap()

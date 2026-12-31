@@ -28,6 +28,10 @@ import com.l0gic0l.larder.domain.Due
 import com.l0gic0l.larder.domain.Habits
 import com.l0gic0l.larder.domain.ListMatch
 import com.l0gic0l.larder.domain.Trip
+import com.l0gic0l.larder.domain.Ingredient
+import com.l0gic0l.larder.domain.MealCheck
+import com.l0gic0l.larder.domain.Meals
+import com.l0gic0l.larder.data.MealEntity
 import com.l0gic0l.larder.domain.Prices
 import com.l0gic0l.larder.domain.Purchase
 import com.l0gic0l.larder.domain.ReceiptParser
@@ -55,6 +59,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import java.io.File
 import java.time.LocalDate
 
@@ -99,6 +105,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val overview: StateFlow<Overview?> = repo.items.active().map<List<ItemEntity>, Overview?> { Overview.of(it, LocalDate.now()) }
         .flowOn(Dispatchers.Default).state(null)
 
+    /** The meals of one's own, what each would use, and what is missing for it. */
+    val meals: StateFlow<List<Pair<MealEntity, MealCheck>>> = combine(repo.meals.all(), repo.items.active()) { meals, act ->
+        val food = act.filter { it.kind == Kind.FOOD }.map { Ingredient(it.id, it.name, it.category, it.expiryDate) }
+        // What can be cooked now comes first.
+        meals.map { it to Meals.check(it.things, food, LocalDate.now()) }.sortedBy { it.second.missing.size }
+    }.flowOn(Dispatchers.Default).state(emptyList())
+    fun saveMeal(m: MealEntity) = viewModelScope.launch { repo.meals.upsert(m) }
+    fun deleteMeal(m: MealEntity) = viewModelScope.launch { repo.meals.delete(m) }
+    /** Puts what is left of a meal into the fridge. */
+    fun keepLeftover(meal: String): Deferred<ItemEntity> = viewModelScope.async {
+        val today = LocalDate.now()
+        val i = ItemEntity(name = Meals.leftoverName(meal), category = Category.DELI, storage = Storage.FRIDGE, purchaseDate = today, expiryDate = today.plusDays(Meals.LEFTOVER_DAYS))
+        i.copy(id = repo.items.insert(i))
+    }
+    fun undoLeftover(kept: Deferred<ItemEntity>) { viewModelScope.launch { repo.items.delete(kept.await()) } }
+
     val query = MutableStateFlow("")
     /** Null until the first search has an answer: "nothing matches" only once it's known. */
     val searchResults: StateFlow<List<ItemEntity>?> = query.debounce(150).flatMapLatest { q ->
@@ -110,7 +132,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Compared without sizes or plurals: "Eggs 12ct" is already on the list as "Eggs".
         val have = act.map { Prices.key(it.name) }.toSet()
         val listed = shop.filter { !it.done }.map { Prices.key(it.name) }.toSet()
-        hist.filter { it.status == ItemStatus.USED && it.statusDate?.isAfter(LocalDate.now().minusDays(30)) == true }
+        hist.filter { it.status == ItemStatus.USED && !it.leftover && it.statusDate?.isAfter(LocalDate.now().minusDays(30)) == true }
             .filter { Prices.key(it.name) !in have && Prices.key(it.name) !in listed }
             .distinctBy { Prices.key(it.name) }.take(12)
     }.flowOn(Dispatchers.Default).state(emptyList())
@@ -162,7 +184,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val autoListed = mutableMapOf<Long, Long>()
 
     fun setStatus(item: ItemEntity, status: ItemStatus, addToList: Boolean = false) = viewModelScope.launch {
-        val auto = !addToList && status == ItemStatus.USED && item.category.isFood && c.settings.current().autoList
+        val auto = !addToList && status == ItemStatus.USED && item.category.isFood && !item.leftover && c.settings.current().autoList
         val added = repo.setStatus(item, status, addToList || auto)
         if (auto && added != null) autoListed[item.id] = added
         if (status == ItemStatus.ACTIVE) autoListed.remove(item.id)?.let { repo.shopping.deleteById(it) }
