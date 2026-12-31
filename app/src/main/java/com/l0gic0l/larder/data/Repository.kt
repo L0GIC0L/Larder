@@ -32,6 +32,7 @@ class Repository(
     val items get() = db.items()
     val receipts get() = db.receipts()
     val shopping get() = db.shopping()
+    val meals get() = db.meals()
     val aliases get() = db.aliases()
 
     /**

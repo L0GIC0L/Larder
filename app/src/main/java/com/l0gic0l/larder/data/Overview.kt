@@ -34,7 +34,7 @@ data class Overview(
             return Overview(
                 useSoon = food.filter { within(it.expiryDate, SOON_DAYS) }.sortedBy { it.expiryDate },
                 pastDate = food.count { it.expiryDate?.isBefore(today) == true },
-                ideas = CookIdeas.suggest(food.map { Ingredient(it.id, it.name, it.category, it.expiryDate) }, today),
+                ideas = CookIdeas.suggest(food.filter { !it.leftover }.map { Ingredient(it.id, it.name, it.category, it.expiryDate) }, today),
                 returns = active.filter { within(it.returnBy, RETURN_DAYS) }.sortedBy { it.returnBy },
             )
         }

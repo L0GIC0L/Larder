@@ -32,6 +32,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.l0gic0l.larder.data.MealEntity
+import com.l0gic0l.larder.domain.MealCheck
+import com.l0gic0l.larder.domain.Meals
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,6 +100,7 @@ fun HomeScreen(
     onScan: () -> Unit,
     /** The cards rise into place: only the first time Home is shown, not after every change of tab. */
     arrive: Boolean = false,
+    meals: List<Pair<MealEntity, MealCheck>> = emptyList(),
 ) {
     if (empty) {
         EmptyState("🧺", "Nothing in stock yet", "Scan a grocery receipt to see what to use up and cook.") {
@@ -111,18 +120,19 @@ fun HomeScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "soon") { Arriving(0) { UseSoonCard(vm, undo, overview, onOpenItem, onGo) } }
-        item(key = "cook") {
-            val byId = remember(stock) { stock.associateBy { it.id } }
-            Arriving(1) { CookCard(overview.ideas, onCook, onMoreIdeas) { used ->
-                // Each one as if swiped: on the shopping list if that's switched on, and all back with Undo.
-                val food = used.mapNotNull { byId[it] }
-                food.forEach { vm.setStatus(it, ItemStatus.USED) }
-                undo.show(if (food.size == 1) "${food[0].name}: used up" else "${food.size} items used up") { food.forEach(vm::restore) }
-            } }
+        // Each one as if swiped: on the shopping list if that's switched on, and all back with Undo.
+        val cooked = { meal: String, used: List<Long>, keep: Boolean ->
+            val food = stock.filter { it.id in used }
+            food.forEach { vm.setStatus(it, ItemStatus.USED) }
+            val left = if (keep) vm.keepLeftover(meal) else null
+            val gone = when (food.size) { 0 -> ""; 1 -> "${food[0].name}: used up"; else -> "${food.size} items used up" }
+            undo.show(listOf(gone, if (keep) "leftovers in the fridge" else "").filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar(Char::uppercase)) { food.forEach(vm::restore); left?.let(vm::undoLeftover) }
         }
-        if (overview.returns.isNotEmpty()) item(key = "returns") { Arriving(2) { ReturnsCard(overview.returns, onOpenItem) } }
-        item(key = "list") { Arriving(3) { ShoppingCard(shopping.filter { !it.done }) { onGo(Tab.LIST) } } }
-        if (hasReceipts) item(key = "month") { Arriving(4) { MonthCard(stats, budget, arrive) { onGo(Tab.INSIGHTS) } } }
+        item(key = "cook") { Arriving(1) { CookCard(overview.ideas, onCook, onMoreIdeas, cooked) } }
+        item(key = "meals") { Arriving(2) { MealsCard(vm, meals, shopping.filter { !it.done }, cooked) } }
+        if (overview.returns.isNotEmpty()) item(key = "returns") { Arriving(3) { ReturnsCard(overview.returns, onOpenItem) } }
+        item(key = "list") { Arriving(4) { ShoppingCard(shopping.filter { !it.done }) { onGo(Tab.LIST) } } }
+        if (hasReceipts) item(key = "month") { Arriving(5) { MonthCard(stats, budget, arrive) { onGo(Tab.INSIGHTS) } } }
     }
 }
 
@@ -153,7 +163,7 @@ private fun UseSoonCard(vm: MainViewModel, undo: UndoBar, o: Overview, onOpenIte
 }
 
 @Composable
-private fun CookCard(ideas: List<CookIdea>, onCook: (CookIdea) -> Unit, onMore: () -> Unit, onUsedUp: (List<Long>) -> Unit) {
+private fun CookCard(ideas: List<CookIdea>, onCook: (CookIdea) -> Unit, onMore: () -> Unit, onCooked: (String, List<Long>, Boolean) -> Unit) {
     var cooked by remember { mutableStateOf<CookIdea?>(null) }
     HomeCard("What to cook") {
         if (ideas.isEmpty()) Note("No ideas from what's in stock yet.")
@@ -174,12 +184,69 @@ private fun CookCard(ideas: List<CookIdea>, onCook: (CookIdea) -> Unit, onMore: 
             Text("More ideas")
         }
     }
-    cooked?.let { idea -> CookedDialog(idea, onDismiss = { cooked = null }) { ids -> cooked = null; onUsedUp(ids) } }
+    cooked?.let { idea -> CookedDialog(idea, onDismiss = { cooked = null }) { ids, keep -> cooked = null; onCooked(idea.name, ids, keep) } }
+}
+
+/** The meals of one's own: whether everything is there, or what to buy for them. */
+@Composable
+private fun MealsCard(vm: MainViewModel, meals: List<Pair<MealEntity, MealCheck>>, listed: List<ShoppingEntity>, onCooked: (String, List<Long>, Boolean) -> Unit) {
+    var cooked by remember { mutableStateOf<CookIdea?>(null) }
+    var editing by remember { mutableStateOf<MealEntity?>(null) }
+    HomeCard("Your meals") {
+        if (meals.isEmpty()) Note("Add what you like to cook, and Larder tells you what is missing for it.")
+        meals.forEach { (meal, check) ->
+            val open = check.missing.filter { m -> listed.none { it.name.equals(m, ignoreCase = true) } }
+            Line(
+                meal.name,
+                supporting = when {
+                    check.missing.isEmpty() -> "Everything is there"
+                    open.isEmpty() -> "The rest is on the list"
+                    else -> "Missing: " + open.joinToString()
+                },
+                onClick = { editing = meal },
+                leading = { EmojiBadge("🍽️", 36.dp) },
+                trailing = {
+                    if (check.missing.isEmpty()) TextButton({ cooked = CookIdea(meal.name, "🍽️", check.uses) }, Modifier.semantics { contentDescription = "Cooked ${meal.name}" }) { Text("Cooked") }
+                    else if (open.isNotEmpty()) TextButton({ open.forEach(vm::addShopping) }, Modifier.semantics { contentDescription = "Put what ${meal.name} needs on the list" }) { Text("To the list") }
+                },
+            )
+        }
+        TextButton({ editing = MealEntity(name = "", needs = "") }, Modifier.padding(start = 8.dp)) {
+            Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Add a meal")
+        }
+    }
+    cooked?.let { idea -> CookedDialog(idea, onDismiss = { cooked = null }) { ids, keep -> cooked = null; onCooked(idea.name, ids, keep) } }
+    editing?.let { m -> MealDialog(m, { editing = null }, { editing = null; vm.deleteMeal(m) }) { editing = null; vm.saveMeal(it) } }
+}
+
+@Composable
+private fun MealDialog(meal: MealEntity, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (MealEntity) -> Unit) {
+    var name by rememberSaveable(meal.id) { mutableStateOf(meal.name) }
+    var needs by rememberSaveable(meal.id) { mutableStateOf(meal.things.joinToString()) }
+    val things = Meals.things(needs)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (meal.id == 0L) "Add a meal" else "Change the meal") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                OutlinedTextField(needs, { needs = it }, Modifier.fillMaxWidth(), label = { Text("What it needs") }, supportingText = { Text("With commas: pasta, eggs, bacon") }, maxLines = 5)
+            }
+        },
+        confirmButton = { TextButton({ onSave(meal.copy(name = name.trim(), needs = things.joinToString("\n"))) }, enabled = name.isNotBlank() && things.isNotEmpty()) { Text("Save") } },
+        dismissButton = {
+            if (meal.id != 0L) TextButton(onDelete) { Text("Delete") }
+            TextButton(onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 /** After cooking: tick the food that's finished. Nothing is ticked to start with; most meals leave some eggs or cheese. */
 @Composable
-private fun CookedDialog(idea: CookIdea, onDismiss: () -> Unit, onUsedUp: (List<Long>) -> Unit) {
+private fun CookedDialog(idea: CookIdea, onDismiss: () -> Unit, onDone: (List<Long>, Boolean) -> Unit) {
+    var keep by remember(idea) { mutableStateOf(false) }
     var ticked by remember(idea) { mutableStateOf(emptySet<Long>()) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -188,23 +255,23 @@ private fun CookedDialog(idea: CookIdea, onDismiss: () -> Unit, onUsedUp: (List<
             Column {
                 Text("Tick what's used up.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                idea.uses.forEach { food ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .toggleable(food.id in ticked, role = Role.Checkbox) { on -> ticked = if (on) ticked + food.id else ticked - food.id }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(food.id in ticked, onCheckedChange = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(food.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+                idea.uses.forEach { food -> Tick(food.name, food.id in ticked) { on -> ticked = if (on) ticked + food.id else ticked - food.id } }
+                Spacer(Modifier.height(12.dp))
+                Tick("Some is left. Put it in the fridge for ${Meals.LEFTOVER_DAYS} days.", keep) { keep = it }
             }
         },
-        confirmButton = { TextButton({ onUsedUp(ticked.toList()) }, enabled = ticked.isNotEmpty()) { Text("Used up") } },
+        confirmButton = { TextButton({ onDone(ticked.toList(), keep) }, enabled = keep || ticked.isNotEmpty()) { Text("Done") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun Tick(text: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox, onValueChange = onChange).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Checkbox(on, onCheckedChange = null)
+    Spacer(Modifier.width(12.dp))
+    Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

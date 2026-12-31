@@ -146,9 +146,16 @@ interface ShoppingDao {
     @Query("DELETE FROM shopping WHERE done = 1") suspend fun clearDone()
 }
 
+@Dao
+interface MealDao {
+    @Query("SELECT * FROM meals ORDER BY name COLLATE NOCASE") fun all(): Flow<List<MealEntity>>
+    @Upsert suspend fun upsert(m: MealEntity)
+    @Delete suspend fun delete(m: MealEntity)
+}
+
 @Database(
-    entities = [ReceiptEntity::class, ItemEntity::class, AliasEntity::class, ShoppingEntity::class],
-    version = 2,
+    entities = [ReceiptEntity::class, ItemEntity::class, AliasEntity::class, ShoppingEntity::class, MealEntity::class],
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -157,6 +164,7 @@ abstract class LarderDatabase : RoomDatabase() {
     abstract fun receipts(): ReceiptDao
     abstract fun aliases(): AliasDao
     abstract fun shopping(): ShoppingDao
+    abstract fun meals(): MealDao
 
     companion object {
         /** 1 -> 2 (1.0.6): learned corrections also remember a shelf life the user set. */
@@ -166,8 +174,15 @@ abstract class LarderDatabase : RoomDatabase() {
             }
         }
 
+        /** 2 -> 3 (1.6.0): meals of one's own. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `meals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `needs` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)")
+            }
+        }
+
         fun build(context: Context, name: String = "larder.db"): LarderDatabase =
-            Room.databaseBuilder(context, LarderDatabase::class.java, name).addMigrations(MIGRATION_1_2).build()
+            Room.databaseBuilder(context, LarderDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 }
 

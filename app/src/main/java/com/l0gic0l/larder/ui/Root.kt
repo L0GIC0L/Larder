@@ -272,6 +272,7 @@ private fun Home(
     val restock by main.restock.collectAsStateWithLifecycle()
     val stats by main.stats.collectAsStateWithLifecycle()
     val prices by main.prices.collectAsStateWithLifecycle()
+    val meals by main.meals.collectAsStateWithLifecycle()
     val due by main.due.collectAsStateWithLifecycle()
     val trip by main.trip.collectAsStateWithLifecycle()
     val queue by scan.queue.collectAsStateWithLifecycle()
@@ -394,7 +395,7 @@ private fun Home(
                         onGo = { tab = it },
                         onCook = { onChat(CookIdeas.recipePrompt(it)) },
                         onMoreIdeas = { onChat(CookIdeas.MORE_IDEAS_PROMPT) },
-                        onScan = onScan, arrive = first,
+                        onScan = onScan, arrive = first, meals = meals,
                     )
                     }
                 }

@@ -105,6 +105,8 @@ abstract class ScreensBase {
             past("Eggs 12ct", "Aldi", 17, 2.12, Category.EGGS),
             past("Brioche Buns", "Aldi", 31, 2.99, Category.BAKERY),
         ))
+        repo.meals.upsert(com.l0gic0l.larder.data.MealEntity(name = "Chicken fried rice", needs = "Chicken Breast\nBasmati Rice\nPeas"))
+        repo.meals.upsert(com.l0gic0l.larder.data.MealEntity(name = "Carbonara", needs = "Pasta\nEggs\nBacon"))
         repo.shopping.insert(ShoppingEntity(name = "Eggs", category = Category.EGGS))
         repo.shopping.insert(ShoppingEntity(name = "Coffee", category = Category.COFFEE_TEA))
         repo.shopping.insert(ShoppingEntity(name = "Dish soap", category = Category.CLEANING, done = true))
@@ -129,6 +131,9 @@ abstract class ScreensBase {
         show(); tap("Cooked")
         // The dialog is a window of its own: capture the whole screen.
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/outputs/roborazzi/$prefix-0b-cooked.png")
+    }
+    @Test fun meals() {
+        show(); compose.onNodeWithText("Your meals").performScrollTo(); compose.waitForIdle(); shot("0c-meals")
     }
     @Test fun pantry() { show(); tap("Pantry"); shot("1-pantry"); tap("Boneless Chicken Breast"); shot("2-pantry-item") }
     @Test fun things() { show(); tap("Things"); shot("3-things"); tap("18V Cordless Drill"); shot("4-things-item") }

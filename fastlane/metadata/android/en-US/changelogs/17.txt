@@ -1,0 +1,2 @@
+- Your meals: add what you like to cook. Home tells you when everything is there, and puts what is missing on the list
+- Leftovers: after cooking, put what is left in the fridge with a date of its own

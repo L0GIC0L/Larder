@@ -8,6 +8,7 @@ import androidx.room.TypeConverter
 import com.l0gic0l.larder.domain.Category
 import com.l0gic0l.larder.domain.ItemStatus
 import com.l0gic0l.larder.domain.Kind
+import com.l0gic0l.larder.domain.Meals
 import com.l0gic0l.larder.domain.Storage
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -70,6 +71,8 @@ data class ItemEntity(
     val kind: Kind get() = category.kind
     /** Several that can be used one at a time, and not something weighed. */
     val countable: Boolean get() = quantity >= 2 && quantity % 1.0 == 0.0 && kind != Kind.DURABLE
+    /** A cooked meal that was kept. It was never bought, so it is no reason to buy anything. */
+    val leftover: Boolean get() = Meals.isLeftover(name)
     fun daysLeft(today: LocalDate = LocalDate.now()): Long? = expiryDate?.let { ChronoUnit.DAYS.between(today, it) }
 }
 
@@ -95,6 +98,17 @@ data class ShoppingEntity(
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
 )
+
+/** A meal of one's own, and what it takes: one thing in each line of [needs]. */
+@Entity(tableName = "meals")
+data class MealEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val needs: String,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val things: List<String> get() = needs.lines().filter { it.isNotBlank() }
+}
 
 class Converters {
     @TypeConverter fun dateToLong(d: LocalDate?): Long? = d?.toEpochDay()
