@@ -25,8 +25,8 @@ android {
         applicationId = "com.l0gic0l.larder"
         minSdk = 29
         targetSdk = 36
-        versionCode = 15
-        versionName = "1.4.0"
+        versionCode = 16
+        versionName = "1.5.0"
         manifestPlaceholders["label"] = "@string/app_name"
         // "-Pabi=x86_64" is for an emulator.
         ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a") }

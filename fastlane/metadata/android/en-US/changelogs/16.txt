@@ -1,0 +1,3 @@
+- The list suggests what is probably running low, going by how often you buy it
+- See about what the trip will cost, and which store would be cheapest for all of it
+- "In the store" shows the list alone, in large rows, and keeps the screen on

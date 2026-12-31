@@ -134,7 +134,7 @@ abstract class ScreensBase {
     @Test fun things() { show(); tap("Things"); shot("3-things"); tap("18V Cordless Drill"); shot("4-things-item") }
     @Test fun receipts() { show(); tap("Receipts"); shot("5-receipts"); tap("Aldi"); shot("6-receipt-detail") }
     @Test fun listAndInsights() {
-        show(); tap("List"); shot("7-list"); tap("Insights"); shot("8-insights")
+        show(); tap("List"); shot("7-list"); tap("In the store"); shot("7b-list-in-the-store"); tap("Insights"); shot("8-insights")
         compose.onNodeWithText("Price changes · last 2 months").performScrollTo(); compose.waitForIdle()
         shot("8b-insights-prices")
     }

@@ -24,6 +24,10 @@ import com.l0gic0l.larder.domain.Kind
 import com.l0gic0l.larder.ui.components.asMoney
 import com.l0gic0l.larder.ui.components.long
 import com.l0gic0l.larder.domain.PriceInsights
+import com.l0gic0l.larder.domain.Due
+import com.l0gic0l.larder.domain.Habits
+import com.l0gic0l.larder.domain.ListMatch
+import com.l0gic0l.larder.domain.Trip
 import com.l0gic0l.larder.domain.Prices
 import com.l0gic0l.larder.domain.Purchase
 import com.l0gic0l.larder.domain.ReceiptParser
@@ -139,6 +143,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // Worked out off the main thread: years of purchases are thousands of rows.
     private val purchases: StateFlow<List<Purchase>> = repo.items.all().map { l -> l.map { it.toPurchase() } }.flowOn(Dispatchers.Default).state(emptyList())
     val prices: StateFlow<PriceInsights> = purchases.map { Prices.insights(it, LocalDate.now()) }.flowOn(Dispatchers.Default).state(PriceInsights())
+    /** What is bought so regularly that it must be running out, unless the list or [restock] has it already. */
+    val due: StateFlow<List<Due>> = combine(purchases, repo.shopping.all(), restock) { all, shop, back ->
+        val open = shop.filter { !it.done }.map { it.name }
+        val shown = back.map { Prices.key(it.name) }.toSet()
+        Habits.due(all, LocalDate.now()).filter { d -> Prices.key(d.name).let { k -> k !in shown && open.none { Prices.key(it) == k || ListMatch.fits(it, d.name) } } }.take(8)
+    }.flowOn(Dispatchers.Default).state(emptyList())
+    val trip: StateFlow<Trip?> = combine(purchases, repo.shopping.all()) { all, shop -> Habits.trip(all, shop.filter { !it.done }.map { it.name }, LocalDate.now()) }
+        .flowOn(Dispatchers.Default).state(null)
     fun priceHistory(name: String) = purchases.map { Prices.history(it, name) }.flowOn(Dispatchers.Default)
 
     fun item(id: Long) = repo.items.observe(id)
