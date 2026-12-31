@@ -5,49 +5,37 @@ package com.l0gic0l.larder.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.l0gic0l.larder.ai.DownloadState
-import com.l0gic0l.larder.ai.ImportState
-import com.l0gic0l.larder.ai.LlmState
-import com.l0gic0l.larder.ai.ModelCatalog
-import com.l0gic0l.larder.ai.ModelOption
-import com.l0gic0l.larder.data.AppSettings
+import com.l0gic0l.larder.ai.OldModel
 import com.l0gic0l.larder.ui.MainViewModel
 import com.l0gic0l.larder.ui.Tab
 
@@ -111,88 +99,48 @@ internal fun BackUpRow(state: SettingsState, failed: Boolean, act: SettingsActio
     }
 }
 
-/** How the model is doing, and a try-out. */
+/** The app that holds the model: the way to it, and how it is doing. */
+@Composable
+internal fun TritomiteRow(vm: MainViewModel, onOpen: () -> Unit) {
+    val t by vm.tritomite.collectAsStateWithLifecycle()
+    val status = when {
+        !t.here -> "Not installed. It holds the AI model (2.6 GB) for all your apps."
+        !t.writes -> "Installed, but it has no model that writes yet"
+        t.loading -> "Loading ${t.model}…"
+        t.runsOn != null -> "${t.model}, ready on the ${t.runsOn}"
+        else -> "${t.model}, loads on first use"
+    }
+    RowFrame("Tritomite", status, Icons.Rounded.AutoAwesome, active = t.writes) {
+        FilledTonalButton(onOpen, shapes = ButtonDefaults.shapes()) { Text(if (!t.here) "Get it" else if (!t.writes) "Get the model" else "Open") }
+    }
+}
+
+/** The model that Larder up to 1.2.0 kept for itself, until Tritomite has it. */
+@Composable
+internal fun OldModelRow(vm: MainViewModel, old: OldModel) {
+    Column {
+        when (old) {
+            is OldModel.Moving -> {
+                RowFrame("Moving your model to Tritomite", "Nothing is downloaded again", Icons.Rounded.DriveFileMove)
+                LinearWavyProgressIndicator(progress = { if (old.total > 0) old.done.toFloat() / old.total else 0f }, modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 18.dp))
+            }
+            is OldModel.Failed -> RowFrame("Your model could not be moved", old.reason, Icons.Rounded.DriveFileMove, warning = true)
+            else -> RowFrame("Larder's own copy", "%.1f GB. It moves to Tritomite by itself once that is installed, without a new download.".format(((old as? OldModel.Waiting)?.bytes ?: 0) / 1e9), Icons.Rounded.DriveFileMove)
+        }
+        if (old !is OldModel.Moving) FlowRow(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (old is OldModel.Failed) FilledTonalButton({ vm.moveOldModel() }, shapes = ButtonDefaults.shapes()) { Text("Try again") }
+            OutlinedButton({ vm.deleteOldModel() }, shapes = ButtonDefaults.shapes()) { Text("Delete it") }
+        }
+    }
+}
+
+/** A try-out. */
 @Composable
 internal fun TestRow(vm: MainViewModel) {
-    val llm by vm.llmState.collectAsStateWithLifecycle()
+    val t by vm.tritomite.collectAsStateWithLifecycle()
     val test by vm.testResult.collectAsStateWithLifecycle()
-    val installed by vm.installedModels.collectAsStateWithLifecycle()
-    val status = if (installed.isEmpty()) "No model installed" else when (val l = llm) {
-        LlmState.Idle, LlmState.NotInstalled -> "Model not loaded (loads on first use)"
-        LlmState.Loading -> "Loading model…"
-        is LlmState.Ready -> "${l.modelName} ready on ${l.backend}"
-        is LlmState.Error -> "Error: ${l.message}"
-    }
     Column {
-        ButtonRow("Test the model", status, Icons.Rounded.Science, "Test") { vm.testModel() }
+        ButtonRow("Test the model", "Asks it about a line of a receipt", Icons.Rounded.Science, "Test", enabled = t.writes) { vm.testModel() }
         test?.let { Text(it, Modifier.padding(start = 70.dp, end = 14.dp, bottom = 14.dp), style = MaterialTheme.typography.bodySmall) }
-    }
-}
-
-/** A model to download, use or delete. */
-@Composable
-internal fun ModelRow(vm: MainViewModel, opt: ModelOption, s: AppSettings) {
-    val dl by vm.download.collectAsStateWithLifecycle()
-    val installed = opt in vm.installedModels.collectAsStateWithLifecycle().value
-    val selected = s.modelId == opt.id && installed
-    val running = dl as? DownloadState.Running
-    val failed = (dl as? DownloadState.Failed)?.takeIf { it.modelId == opt.id }
-    Column {
-        RowFrame(opt.name + if (opt.recommended) " · Recommended" else "", opt.blurb, Icons.Rounded.AutoAwesome, active = selected) {
-            if (selected) Icon(Icons.Rounded.CheckCircle, "In use", Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-        }
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            when {
-                running != null && running.modelId == opt.id -> {
-                    LinearWavyProgressIndicator(progress = { if (running.total > 0) running.downloaded.toFloat() / running.total else 0f }, modifier = Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("%.0f / %.0f MB".format(running.downloaded / 1e6, opt.sizeBytes / 1e6), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                        TextButton({ vm.cancelDownload() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                    }
-                }
-                installed -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!selected) Button({ vm.setModel(opt.id) }, shapes = ButtonDefaults.shapes()) { Text("Use this model") }
-                    OutlinedButton({ vm.deleteModel(opt) }, shapes = ButtonDefaults.shapes()) { Text("Delete") }
-                }
-                else -> {
-                    if (failed != null) Text(failed.reason, color = MaterialTheme.colorScheme.error)
-                    Button({ vm.download(opt) }, enabled = running == null, shapes = ButtonDefaults.shapes()) { Text("Download (%.1f GB)".format(opt.sizeBytes / 1e9)) }
-                }
-            }
-        }
-    }
-}
-
-/** The model file the user brings: a button to pick one, then the same choices as a downloaded model. */
-@Composable
-internal fun ImportRow(vm: MainViewModel, s: AppSettings, onPick: () -> Unit) {
-    val opt = ModelCatalog.IMPORTED
-    val importing by vm.importing.collectAsStateWithLifecycle()
-    val installed = opt in vm.installedModels.collectAsStateWithLifecycle().value
-    val selected = s.modelId == opt.id && installed
-    Column {
-        RowFrame(opt.name, if (installed) s.importedModel else opt.blurb, Icons.Rounded.FileOpen, active = selected) {
-            if (selected) Icon(Icons.Rounded.CheckCircle, "In use", Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-        }
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (val i = importing) {
-                is ImportState.Copying -> {
-                    if (i.total > 0) LinearWavyProgressIndicator(progress = { i.done.toFloat() / i.total }, modifier = Modifier.fillMaxWidth())
-                    else LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Copying, %.0f MB so far".format(i.done / 1e6), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                        TextButton({ vm.cancelImport() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                    }
-                }
-                else -> {
-                    if (i is ImportState.Failed) Text(i.reason, color = MaterialTheme.colorScheme.error)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (installed && !selected) Button({ vm.setModel(opt.id) }, shapes = ButtonDefaults.shapes()) { Text("Use this model") }
-                        OutlinedButton(onPick, shapes = ButtonDefaults.shapes()) { Text(if (installed) "Replace" else "Import a file") }
-                        if (installed) OutlinedButton({ vm.deleteModel(opt) }, shapes = ButtonDefaults.shapes()) { Text("Delete") }
-                    }
-                }
-            }
-        }
     }
 }

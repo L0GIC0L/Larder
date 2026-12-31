@@ -25,9 +25,11 @@ android {
         applicationId = "com.l0gic0l.larder"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.2.0"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        versionCode = 14
+        versionName = "1.3.0"
+        manifestPlaceholders["label"] = "@string/app_name"
+        // "-Pabi=x86_64" is for an emulator.
+        ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a") }
     }
 
     signingConfigs {
@@ -43,11 +45,11 @@ android {
 
     buildTypes {
         release {
-            // R8 is off: this is a sideloaded app whose size is mostly native libraries, and
-            // shrinking risks stripping classes that ML Kit / Play services reach by reflection.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // "-PidSuffix=.test" makes a copy that installs beside the released one, with data of its own.
+            providers.gradleProperty("idSuffix").orNull?.let { applicationIdSuffix = it; manifestPlaceholders["label"] = "Larder test" }
             // Without keystore.properties the debug key signs, because Android refuses an unsigned APK.
             // release.yml puts the real signature on releases.
             signingConfig = signingConfigs.getByName(if (keystoreProps.isNotEmpty()) "release" else "debug")
@@ -116,10 +118,10 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.play)
 
+    implementation(project(":tritomite"))
     implementation(libs.mlkit.text)
     implementation(libs.mlkit.docscanner)
     implementation(libs.gms.codescanner)
-    implementation(libs.litertlm)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

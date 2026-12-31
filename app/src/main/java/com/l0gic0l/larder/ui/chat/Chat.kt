@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.l0gic0l.larder.ai.LlmState
 import com.l0gic0l.larder.ui.ChatViewModel
 import com.l0gic0l.larder.ui.components.EmptyState
 
@@ -52,8 +50,8 @@ import com.l0gic0l.larder.ui.components.EmptyState
 fun ChatScreen(vm: ChatViewModel, initialPrompt: String?, onBack: () -> Unit, onOpenSettings: () -> Unit) {
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
-    val llm by vm.llmState.collectAsStateWithLifecycle()
-    val ready by produceState<Boolean?>(null) { value = vm.modelReady() }
+    val loading by vm.loading.collectAsStateWithLifecycle()
+    val ready by vm.ready.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -74,10 +72,10 @@ fun ChatScreen(vm: ChatViewModel, initialPrompt: String?, onBack: () -> Unit, on
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
-            if (llm is LlmState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             Box(Modifier.weight(1f)) {
                 when {
-                    ready == false -> EmptyState("🧠", "No AI model yet", "Download it in Settings. It runs on this phone.") {
+                    ready == false -> EmptyState("🧠", "No AI model yet", "It runs on this phone, in an app of its own. Settings has the way to it.") {
                         Button(onOpenSettings) { Text("Open settings") }
                     }
                     messages.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {

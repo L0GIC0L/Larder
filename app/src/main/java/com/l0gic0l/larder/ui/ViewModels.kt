@@ -1,13 +1,11 @@
 package com.l0gic0l.larder.ui
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.l0gic0l.larder.LarderApp
-import com.l0gic0l.larder.ai.DownloadState
-import com.l0gic0l.larder.ai.LlmState
-import com.l0gic0l.larder.ai.ModelOption
 import com.l0gic0l.larder.data.AppSettings
 import com.l0gic0l.larder.data.DraftItem
 import com.l0gic0l.larder.data.ScanJob
@@ -30,6 +28,8 @@ import com.l0gic0l.larder.domain.Purchase
 import com.l0gic0l.larder.domain.ReceiptParser
 import com.l0gic0l.larder.domain.Storage
 import com.l0gic0l.larder.notify.ExpiryWorker
+import com.l0gic0l.tritomite.client.Jobs
+import com.l0gic0l.tritomite.client.Tritomite
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.first
@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.flowOn
@@ -77,10 +78,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val history = repo.items.history().state(emptyList())
     val receipts = repo.receipts.summaries().state(null)
     val shopping = repo.shopping.all().state(emptyList())
-    val llmState: StateFlow<LlmState> = c.llm.state
-    val download = c.models.progress().state(DownloadState.Idle)
-    val installedModels = c.models.installed
-    val importing = c.models.importing
+    /** The app with the language model, looked at every second while a page shows it. */
+    val tritomite: StateFlow<Tritomite.State> = c.tritomite.watch().onEach { if (it.here) c.scope.launch { c.oldModels.move() } }.state(c.tritomite.state.value)
+    val oldModel = c.oldModels.state
     val aliasCount = repo.aliases.count().state(0)
     /** For Home: food to use soon, what to cook, closing return windows. Matching ideas takes a moment, so off the main thread. */
     val overview: StateFlow<Overview?> = repo.items.active().map<List<ItemEntity>, Overview?> { Overview.of(it, LocalDate.now()) }
@@ -180,22 +180,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun readExpiry(uri: Uri): LocalDate? = ReceiptParser.findExpiryDate(c.ocr.plain(uri))
 
     // ---- settings
-    fun setModel(id: String) = viewModelScope.launch { c.settings.setModel(id); c.llm.release() }
-    fun download(opt: ModelOption) = viewModelScope.launch { c.models.start(opt) }
-    fun cancelDownload() = viewModelScope.launch { c.models.cancel() }
-    fun deleteModel(opt: ModelOption) = viewModelScope.launch {
-        c.llm.release(); c.models.delete(opt)
-    }
-    fun importModel(uri: Uri) = c.models.import(uri)
-    fun cancelImport() = c.models.cancelImport()
-    fun setGpu(v: Boolean) = viewModelScope.launch { c.settings.setGpu(v); c.llm.release() }
+    /** Opens Tritomite with the model on offer, or the page to get Tritomite from. */
+    fun tritomiteIntent(): Intent = c.tritomite.run { (if (state.value.writes) opening() else opening(Jobs.PART_TEXT)) ?: getting() }
+    fun moveOldModel() = c.scope.launch { c.oldModels.move(again = true) }
+    fun deleteOldModel() = c.scope.launch { c.oldModels.delete() }
     fun setAi(v: Boolean) = viewModelScope.launch { c.settings.setAi(v) }
     fun setRemindDays(v: Int) = viewModelScope.launch { c.settings.setRemindDays(v) }
     fun setReminderHour(v: Int) = viewModelScope.launch { c.settings.setReminderHour(v); ExpiryWorker.schedule(getApplication(), v) }
     fun changeLook(change: UiPrefs.() -> UiPrefs) = viewModelScope.launch { c.settings.changeLook(change) }
     fun resetSettings() = viewModelScope.launch {
         c.settings.reset()
-        c.llm.release()
         ExpiryWorker.schedule(getApplication(), c.settings.current().reminderHour)
     }
     fun setMonthlyBudget(v: Int) = viewModelScope.launch { c.settings.setMonthlyBudget(v) }
@@ -230,7 +224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val testResult = MutableStateFlow<String?>(null)
     fun testModel() = viewModelScope.launch {
-        testResult.value = "Loading model…"
+        testResult.value = "Asking the model…"
         val t0 = System.currentTimeMillis()
         testResult.value = runCatching {
             val reply = c.llm.complete("Answer in one short sentence.", "What does the receipt line \"GV WHL MLK 1G\" mean?")
@@ -412,9 +406,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages = _messages.asStateFlow()
     val busy = MutableStateFlow(false)
-    val llmState = c.llm.state
-
-    suspend fun modelReady() = c.llm.isAvailable()
+    val loading = c.llm.loading
+    /** Whether the model can answer; null until that is known. It may come while the page is open. */
+    val ready: StateFlow<Boolean?> = combine(c.settings.flow, c.tritomite.watch()) { s, t -> s.useAi && t.writes }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun send(text: String) {
         if (text.isBlank() || busy.value) return

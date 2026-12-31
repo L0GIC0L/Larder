@@ -15,16 +15,13 @@ import kotlinx.serialization.Serializable
 private val Context.dataStore by preferencesDataStore("settings")
 
 data class AppSettings(
-    val modelId: String = "",
-    /** The name of the model file the user imported. */
+    /** The name of the model file the user imported into Larder 1.2.0 or older. */
     val importedModel: String = "",
-    val useGpu: Boolean = false,
     val useAi: Boolean = true,
     val remindDays: Int = 2,
     val reminderHour: Int = 8,
     val look: UiPrefs = UiPrefs(),
     val downloadId: Long = -1,
-    val downloadModelId: String = "",
     val onboarded: Boolean = false,
     /** Ask Open Food Facts about barcodes the bundled catalogues don't know. Off until the user allows it. */
     val onlineBarcodes: Boolean = false,
@@ -49,7 +46,7 @@ data class AppSettings(
 )
 
 /**
- * The preferences a backup carries to another phone. The backup folder, the model download and
+ * The preferences a backup carries to another phone. The backup folder and
  * backup history belong to this phone and stay as they are.
  */
 @Serializable
@@ -59,7 +56,6 @@ data class BackupPrefs(
     val theme: String = "SYSTEM",
     val dynamicColor: Boolean = true,
     val useAi: Boolean = true,
-    val useGpu: Boolean = false,
     val onlineBarcodes: Boolean = false,
     val monthlyBudget: Int = 0,
     val startTab: String = "HOME",
@@ -96,15 +92,12 @@ class SettingsStore(private val context: Context) {
 
     val flow: Flow<AppSettings> = context.dataStore.data.map { p ->
         AppSettings(
-            modelId = p[K.model] ?: "",
             importedModel = p[K.imported] ?: "",
-            useGpu = p[K.gpu] ?: false,
             useAi = p[K.ai] ?: true,
             remindDays = p[K.remind] ?: 2,
             reminderHour = p[K.hour] ?: 8,
             look = p.look(),
             downloadId = p[K.dl] ?: -1,
-            downloadModelId = p[K.dlModel] ?: "",
             onboarded = p[K.onboarded] ?: false,
             onlineBarcodes = p[K.online] ?: false,
             backupFolder = p[K.folder] ?: "",
@@ -123,16 +116,14 @@ class SettingsStore(private val context: Context) {
 
     suspend fun current() = flow.first()
 
-    suspend fun setModel(id: String) = context.dataStore.edit { it[K.model] = id }
-    suspend fun setImportedModel(name: String) = context.dataStore.edit { it[K.imported] = name }
-    suspend fun setGpu(v: Boolean) = context.dataStore.edit { it[K.gpu] = v }
+    /** The models are Tritomite's now. */
+    suspend fun forgetModels() = context.dataStore.edit { for (k in listOf(K.model, K.imported, K.gpu, K.dl, K.dlModel)) it.remove(k) }
     suspend fun setAi(v: Boolean) = context.dataStore.edit { it[K.ai] = v }
     suspend fun setRemindDays(v: Int) = context.dataStore.edit { it[K.remind] = v }
     suspend fun setReminderHour(v: Int) = context.dataStore.edit { it[K.hour] = v }
     suspend fun changeLook(change: UiPrefs.() -> UiPrefs) = context.dataStore.edit { it.setLook(it.look().change()) }
     suspend fun setOnboarded() = context.dataStore.edit { it[K.onboarded] = true }
     suspend fun setOnlineBarcodes(v: Boolean) = context.dataStore.edit { it[K.online] = v }
-    suspend fun setDownload(id: Long, modelId: String) = context.dataStore.edit { it[K.dl] = id; it[K.dlModel] = modelId }
     suspend fun setBackupFolder(uri: String) = context.dataStore.edit { it[K.folder] = uri; it[K.lastError] = "" }
     suspend fun setAutoBackup(v: Boolean) = context.dataStore.edit { it[K.auto] = v }
     suspend fun setScanLogs(v: Boolean) = context.dataStore.edit { it[K.scanLogs] = v }
@@ -147,7 +138,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun prefs(): BackupPrefs = current().let {
         BackupPrefs(
-            it.remindDays, it.reminderHour, it.look.theme.name, it.look.dynamicColor, it.useAi, it.useGpu, it.onlineBarcodes,
+            it.remindDays, it.reminderHour, it.look.theme.name, it.look.dynamicColor, it.useAi, it.onlineBarcodes,
             it.monthlyBudget, it.startTab, it.autoList, it.returnReminders, it.look,
         )
     }
@@ -155,10 +146,10 @@ class SettingsStore(private val context: Context) {
     suspend fun restorePrefs(p: BackupPrefs) = context.dataStore.edit {
         it[K.remind] = p.remindDays; it[K.hour] = p.reminderHour
         it.setLook(p.look ?: look(p.theme, p.dynamicColor))
-        it[K.ai] = p.useAi; it[K.gpu] = p.useGpu; it[K.online] = p.onlineBarcodes
+        it[K.ai] = p.useAi; it[K.online] = p.onlineBarcodes
         it[K.budget] = p.monthlyBudget; it[K.startTab] = p.startTab; it[K.autoList] = p.autoList; it[K.returns] = p.returnReminders
     }
 
-    /** Puts every setting back to its default. The backup folder, the AI model and what was learned stay. */
+    /** Puts every setting back to its default. The backup folder and what was learned stay. */
     suspend fun reset() = restorePrefs(BackupPrefs(look = UiPrefs()))
 }

@@ -37,8 +37,8 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.l0gic0l.larder.BuildConfig
-import com.l0gic0l.larder.ai.ModelCatalog
 import com.l0gic0l.larder.data.AccentColor
+import com.l0gic0l.larder.ai.OldModel
 import com.l0gic0l.larder.data.AppSettings
 import com.l0gic0l.larder.data.BackupFolder
 import com.l0gic0l.larder.data.Contrast
@@ -78,7 +78,7 @@ internal class SettingsActions(
     /** Null where the launcher cannot place a widget when asked. */
     val addWidget: (() -> Unit)?,
     val pickFolder: () -> Unit,
-    val pickModel: () -> Unit,
+    val openTritomite: () -> Unit,
     val setAutoBackup: (Boolean) -> Unit,
     val setScanLogs: (Boolean) -> Unit,
     val backUpNow: () -> Unit,
@@ -90,7 +90,7 @@ internal class SettingsActions(
 )
 
 /** What the rows show besides the settings themselves. */
-internal class SettingsState(val folder: String?, val lastBackup: String, val backingUp: Boolean, val learned: Int)
+internal class SettingsState(val folder: String?, val lastBackup: String, val backingUp: Boolean, val learned: Int, val oldModel: OldModel)
 
 private class Rows(private val vm: MainViewModel) {
     val list = mutableListOf<SettingRow>()
@@ -161,15 +161,14 @@ internal fun settingsPages(s: AppSettings, state: SettingsState, vm: MainViewMod
             groups = listOf(
                 group("Model") {
                     row("What it does", "about") {
-                        RowFrame("What it does", "Decodes receipt shorthand and answers questions about your stock. Runs offline; only the download uses the internet.", Icons.Rounded.Info)
+                        RowFrame("What it does", "Decodes receipt shorthand and answers questions about your stock. Runs offline, in Tritomite: an app of its own, so that all your apps share one copy of the model.", Icons.Rounded.Info)
                     }
-                    ModelCatalog.options.forEach { opt -> row(opt.name, opt.blurb + " download delete model") { ModelRow(vm, opt, s) } }
-                    row(ModelCatalog.IMPORTED.name, "import pick choose file litertlm delete model ${s.importedModel}") { ImportRow(vm, s, act.pickModel) }
+                    row("Tritomite", "gemma download get open model import GPU") { TritomiteRow(vm, act.openTritomite) }
+                    if (state.oldModel != OldModel.None) row("Larder's own copy", "old model move delete") { OldModelRow(vm, state.oldModel) }
                     row("Test the model", "ready loaded") { TestRow(vm) }
                 },
                 group("Use") {
                     switch("Use AI when scanning", "Off: catalogue and rules only. Faster, less accurate.", Icons.AutoMirrored.Rounded.ReceiptLong, s.useAi) { vm.setAi(it) }
-                    switch("Use the GPU (experimental)", "First load can take minutes. CPU is more reliable.", Icons.Rounded.Memory, s.useGpu) { vm.setGpu(it) }
                 },
             ),
         ),
@@ -237,7 +236,7 @@ internal fun settingsPages(s: AppSettings, state: SettingsState, vm: MainViewMod
             "about", "About and reset", "The version and its sources, or start afresh", Icons.Rounded.Info, 20f,
             groups = listOf(
                 group {
-                    val about = "Text recognition: Google ML Kit, on this phone. AI: LiteRT-LM. " +
+                    val about = "Text recognition: Google ML Kit, on this phone. AI: Tritomite, an app of its own. " +
                         "Product catalogues for Aldi, Walmart, Target, Kroger, Costco and ${Stores.all.count { it.catalog != null } - 5} more stores " +
                         "come from Open Food Facts (openfoodfacts.org) under the Open Database License. " +
                         "Return windows follow store policies as of December 2026; your receipt has the final word. " +
@@ -250,4 +249,4 @@ internal fun settingsPages(s: AppSettings, state: SettingsState, vm: MainViewMod
     )
 }
 
-internal const val STAYS = "Your food, receipts, AI model, backup folder and learned corrections stay."
+internal const val STAYS = "Your food, receipts, backup folder and learned corrections stay."
