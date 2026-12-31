@@ -36,6 +36,7 @@ class BackupFolderTest {
     private lateinit var dir: File
 
     @Before fun setUp(): Unit = runBlocking {
+        app.starting.join()
         dir = File(app.filesDir, "Sync/Larder").apply { deleteRecursively(); mkdirs() }
         c.settings.setBackupFolder(Uri.fromFile(dir).toString())
         withContext(Dispatchers.IO) {

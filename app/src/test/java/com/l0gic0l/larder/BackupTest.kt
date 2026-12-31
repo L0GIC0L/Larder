@@ -25,6 +25,7 @@ class BackupTest {
 
     @Test fun backupRestoresOverOtherData(): Unit = runBlocking {
         val c = app.container
+        app.starting.join()
         // The database file outlives a test here: start empty and leave it empty for the tests after this one.
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { c.db.clearAllTables() }
         val photos = File(app.filesDir, "receipts").apply { mkdirs() }
