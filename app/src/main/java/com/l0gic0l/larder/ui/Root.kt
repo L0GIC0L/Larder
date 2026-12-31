@@ -664,6 +664,8 @@ private fun AddSheet(main: MainViewModel, onDismiss: () -> Unit, onScanReceipt: 
 
 @Composable
 private fun Welcome(main: MainViewModel, onDone: () -> Unit, onGetModel: () -> Unit) {
+    // Another app may have brought the model already.
+    val writes = main.tritomite.collectAsStateWithLifecycle().value.writes
     AlertDialog(
         onDismissRequest = {},
         icon = { Text("🫙", style = MaterialTheme.typography.displaySmall) },
@@ -673,10 +675,11 @@ private fun Welcome(main: MainViewModel, onDone: () -> Unit, onGetModel: () -> U
                 Text("• Scan receipts. They're read on this phone; nothing is uploaded.")
                 Text("• Food goes to Pantry with use-by dates. Everything else goes to Things.")
                 Text("• Swipe right when it's used up, left when it's binned.")
-                Text("• For receipt shorthand, get the AI model (2.6 GB, once, on Wi-Fi).")
+                if (writes) Text("• The AI model in Tritomite reads receipt shorthand.")
+                else Text("• For receipt shorthand, get the AI model (2.6 GB, once, on Wi-Fi). It lives in Tritomite, an app all your apps can share.")
             }
         },
-        confirmButton = { TextButton(onGetModel) { Text("Get the AI model") } },
-        dismissButton = { TextButton(onDone) { Text("Later") } },
+        confirmButton = { if (writes) TextButton(onDone) { Text("Start") } else TextButton(onGetModel) { Text("Get the AI model") } },
+        dismissButton = { if (!writes) TextButton(onDone) { Text("Later") } },
     )
 }

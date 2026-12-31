@@ -1,0 +1,3 @@
+- The AI model moves out into Tritomite, an app that all your apps can share it through. Install Tritomite and Larder hands its model over by itself, with nothing to download again. Until then Larder reads receipts with its catalogue and rules
+- Larder is about a fifth of its former size
+- The page On-device AI shows how the model is doing and opens Tritomite, where models and the GPU are chosen

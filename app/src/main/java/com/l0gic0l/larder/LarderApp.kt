@@ -2,7 +2,7 @@ package com.l0gic0l.larder
 
 import android.app.Application
 import com.l0gic0l.larder.ai.LlmService
-import com.l0gic0l.larder.ai.ModelManager
+import com.l0gic0l.larder.ai.OldModels
 import com.l0gic0l.larder.data.AutoBackupWorker
 import com.l0gic0l.larder.data.Backup
 import com.l0gic0l.larder.data.BackupFolder
@@ -17,6 +17,7 @@ import com.l0gic0l.larder.notify.Notifications
 import com.l0gic0l.larder.ocr.Ocr
 import com.l0gic0l.larder.data.ScanQueue
 import com.l0gic0l.larder.data.ScanWorker
+import com.l0gic0l.tritomite.client.Tritomite
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,8 +30,10 @@ class AppContainer(app: Application) {
     val db = LarderDatabase.build(app)
     val repo = Repository(app, db)
     val catalog = Catalog(app, scope)
-    val models = ModelManager(app, settings, scope)
-    val llm = LlmService(app, settings, models)
+    /** The language model lives in Tritomite, an app of its own. */
+    val tritomite = Tritomite(app)
+    val llm = LlmService(settings, tritomite)
+    val oldModels = OldModels(app, settings, tritomite)
     val onlineLookup = OnlineLookup(app)
     val enricher = Enricher(catalog, db.aliases(), llm) { if (settings.current().onlineBarcodes) onlineLookup else null }
     val ocr = Ocr(app)
@@ -67,6 +70,8 @@ class LarderApp : Application() {
         })
         // Home-screen widgets follow what's in stock.
         container.scope.launch { com.l0gic0l.larder.widget.LarderWidget.follow(this@LarderApp, container.repo.items.active()) }
+        // A model that Larder used to keep for itself goes to Tritomite, as soon as that is there.
+        container.scope.launch { container.oldModels.move() }
         // Receipts still waiting from last time (app closed or killed mid-read) carry on.
         if (container.queue.hasQueued()) runCatching { ScanWorker.start(this) }
         container.scope.launch {

@@ -46,7 +46,7 @@ class ScanLogTest {
 
     /** Answers every line of a request as the same made-up product. */
     private val ai by lazy {
-        object : LlmService(app, c.settings, c.models) {
+        object : LlmService(c.settings, c.tritomite) {
             override suspend fun isAvailable() = true
             override suspend fun complete(system: String, prompt: String, temperature: Double, maxTokens: Int?): String {
                 prompts += prompt

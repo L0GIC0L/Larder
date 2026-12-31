@@ -7,7 +7,6 @@ import android.os.Build
 import android.util.Log
 import com.l0gic0l.larder.BuildConfig
 import com.l0gic0l.larder.ai.LlmService
-import com.l0gic0l.larder.ai.ModelCatalog
 import com.l0gic0l.larder.domain.ParsedReceipt
 import com.l0gic0l.larder.domain.ReceiptParser
 import com.l0gic0l.larder.ocr.Ocr
@@ -209,13 +208,12 @@ class ScanQueue(
         log.add("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         val scanned = Instant.ofEpochMilli(job.createdAt).atZone(ZoneId.systemDefault()).toLocalDateTime()
         log.add("Receipt scanned ${scanned.format(SHOWN)}, ${job.images.size} page${if (job.images.size == 1) "" else "s"}, id ${job.id.take(8)}")
-        val model = ModelCatalog.byId(s.modelId)?.name ?: "none chosen"
         val ai = when {
             !s.useAi -> "off"
             llm.isAvailable() -> "on"
-            else -> "on, but its model isn't downloaded"
+            else -> "on, but not there"
         }
-        log.add("AI: $ai; model $model on the ${if (s.useGpu) "GPU" else "CPU"}")
+        log.add("AI: $ai; ${llm.describe()}")
         log.add("Online barcode lookup: ${if (s.onlineBarcodes) "on" else "off"}")
         return log
     }
