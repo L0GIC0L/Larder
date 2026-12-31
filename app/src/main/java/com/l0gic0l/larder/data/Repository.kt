@@ -10,6 +10,7 @@ import androidx.room.withTransaction
 import com.l0gic0l.larder.domain.Category
 import com.l0gic0l.larder.domain.ItemStatus
 import com.l0gic0l.larder.domain.Kind
+import com.l0gic0l.larder.domain.ListMatch
 import com.l0gic0l.larder.domain.NameCase
 import com.l0gic0l.larder.domain.Storage
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +114,9 @@ class Repository(
             remember(d.raw, d.name, d.brand, d.category, d.storage, shelfDays(d.category, date, d.expiry, d.expiryManual, null))
         }
         // Anything bought that was on the shopping list gets ticked off.
-        keep.forEach { d -> shopping.findOpen(d.name)?.let { shopping.upsert(it.copy(done = true)) } }
+        val bought = keep.map { it.name }
+        shopping.open().filter { s -> bought.any { s.name.equals(it, ignoreCase = true) || ListMatch.fits(s.name, it) } }
+            .forEach { shopping.upsert(it.copy(done = true)) }
         rid
     }
 
@@ -150,6 +153,13 @@ class Repository(
     suspend fun setStatus(item: ItemEntity, status: ItemStatus, addToList: Boolean = false): Long? {
         items.upsert(item.copy(status = status, statusDate = if (status == ItemStatus.ACTIVE) null else LocalDate.now()))
         return if (addToList) addToShopping(item.name, item.category) else null
+    }
+
+    /** One of several is used: it becomes a row of its own, so that what was spent stays the same. */
+    suspend fun useOne(item: ItemEntity) = db.withTransaction {
+        val each = item.price / item.quantity
+        items.upsert(item.copy(quantity = item.quantity - 1, price = item.price - each))
+        items.insert(item.copy(id = 0, quantity = 1.0, price = each, status = ItemStatus.USED, statusDate = LocalDate.now()))
     }
 
     /**

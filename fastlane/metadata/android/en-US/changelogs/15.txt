@@ -1,0 +1,5 @@
+- A scanned receipt ticks off what you meant: "Milk" on the list is ticked by "Whole Milk 1 gal", but not by "Coconut Milk"
+- Type several things at once with commas, and share the shopping list as a message
+- Use one of several: six cans go down one by one, and the Pantry says how many are left
+- Ask Larder works with a full pantry. It used to be told more than the AI can read
+- Insights names the food you throw out most often

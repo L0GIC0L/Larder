@@ -210,6 +210,7 @@ fun ItemRow(item: ItemEntity, selected: Boolean, shape: Shape, onOpen: (Long) ->
         MaterialTheme.motionScheme.defaultEffectsSpec(), label = "row",
     )
     val supporting = buildList {
+        if (item.countable) add("${item.quantity.toInt()} left")
         if (item.kind == Kind.FOOD) add(item.storage.label)
         if (item.brand.isNotBlank()) add(item.brand)
         add(if (item.store.isNotBlank()) "${item.store} · ${item.purchaseDate.short()}" else item.purchaseDate.short())

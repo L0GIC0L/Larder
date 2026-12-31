@@ -52,15 +52,27 @@ object Prices {
     /** What makes two purchases "the same thing": the name without sizes, punctuation or plurals. */
     fun key(name: String): String = name.lowercase().replace(Regex("[^a-z0-9 ]"), " ").split(' ')
         .filter { w -> w.isNotBlank() && w !in sizeWords && w.none(Char::isDigit) }
-        .map { w -> if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) w.dropLast(1) else w }
+        .map(::single)
         .joinToString(" ")
+
+    /** One of them: eggs, berries, tomatoes and radishes, but not cookies or shoes, which end like some of these. */
+    private fun single(w: String): String = when {
+        w.length <= 3 || !w.endsWith("s") || w.endsWith("ss") -> w
+        w.length > 5 && w.endsWith("ies") && w !in setOf("cookies", "brownies", "smoothies", "veggies", "movies", "townies") -> w.dropLast(3) + "y"
+        w.length > 5 && (w.endsWith("oes") || w.endsWith("shes") || w.endsWith("ches") || w.endsWith("xes")) -> w.dropLast(2)
+        else -> w.dropLast(1)
+    }
 
     private fun counts(p: Purchase) = p.price > 0.0 && p.quantity > 0.0 && p.category != Category.FEE && key(p.name).isNotBlank()
 
     /** Every purchase of the same thing, newest first. */
     fun history(all: List<Purchase>, name: String): List<Purchase> {
         val k = key(name)
-        return all.filter { counts(it) && key(it.name) == k }.sortedWith(newestFirst)
+        // Food used one by one is in several rows by now, but it was bought in one go.
+        return all.filter { counts(it) && key(it.name) == k }
+            .groupBy { listOf(it.date, it.store.lowercase(), it.brand, Math.round(it.unitPrice * 100)) }.values
+            .map { same -> same.maxBy { it.id }.copy(price = same.sumOf { it.price }, quantity = same.sumOf { it.quantity }) }
+            .sortedWith(newestFirst)
     }
 
     fun insights(all: List<Purchase>, today: LocalDate): PriceInsights {

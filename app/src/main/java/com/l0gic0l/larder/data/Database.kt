@@ -78,6 +78,9 @@ interface ItemDao {
     @Query("SELECT COUNT(*) FROM items WHERE status = 'USED' AND statusDate >= :from")
     fun usedSince(from: LocalDate): Flow<Int>
 
+    @Query("SELECT * FROM items WHERE status = 'WASTED' AND statusDate >= :from")
+    fun wastedItems(from: LocalDate): Flow<List<ItemEntity>>
+
     @Query("SELECT COALESCE(SUM(price), 0) FROM items WHERE status = 'WASTED' AND statusDate >= :from")
     fun wastedValueSince(from: LocalDate): Flow<Double>
 }
@@ -135,6 +138,7 @@ interface ShoppingDao {
     fun all(): Flow<List<ShoppingEntity>>
     @Query("SELECT * FROM shopping WHERE done = 0 AND name = :name COLLATE NOCASE LIMIT 1")
     suspend fun findOpen(name: String): ShoppingEntity?
+    @Query("SELECT * FROM shopping WHERE done = 0") suspend fun open(): List<ShoppingEntity>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insert(s: ShoppingEntity): Long
     @Upsert suspend fun upsert(s: ShoppingEntity)
     @Delete suspend fun delete(s: ShoppingEntity)
