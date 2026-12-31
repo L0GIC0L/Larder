@@ -65,6 +65,7 @@ object CookIdeas {
     fun recipePrompt(idea: CookIdea): String {
         val meal = if (idea.name.getOrNull(1)?.isUpperCase() == true) idea.name else idea.name.replaceFirstChar { it.lowercase() }
         val names = idea.uses.map { it.name }
+        if (names.isEmpty()) return "Give me a quick $meal recipe. Keep it short."
         val food = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
         return "Give me a quick $meal recipe that uses my $food. Keep it short."
     }
@@ -73,7 +74,7 @@ object CookIdeas {
     const val MORE_IDEAS_PROMPT = "Suggest 3 quick recipes that use the food expiring soonest. List which of my items each one uses."
 
     /** Food about to go off counts for far more than food that keeps; every item used counts a little. */
-    private fun weight(i: Ingredient, today: LocalDate): Double {
+    internal fun weight(i: Ingredient, today: LocalDate): Double {
         val days = i.expires?.let { ChronoUnit.DAYS.between(today, it) }
         val urgency = when {
             days == null -> 0.3
