@@ -2,7 +2,12 @@ package com.l0gic0l.larder.ui.shopping
 
 import com.l0gic0l.larder.ui.components.StackRow
 import com.l0gic0l.larder.ui.theme.corner
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextField
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +53,14 @@ import com.l0gic0l.larder.ui.components.unitLabel
 import com.l0gic0l.larder.ui.components.EmptyState
 import com.l0gic0l.larder.ui.components.SectionHeader
 
+/** The list for a message to somebody else: in the order of the shelves, one thing in each line. */
+internal fun listText(open: List<ShoppingEntity>): String = open.sortedBy { it.category.ordinal }.joinToString("\n") { "- ${it.name}" }
+
+private fun share(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Shopping list").putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, "Share the list"))
+}
+
 @Composable
 fun ShoppingScreen(vm: MainViewModel, list: List<ShoppingEntity>, restock: List<ItemEntity>, prices: PriceInsights = PriceInsights()) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -62,10 +75,10 @@ fun ShoppingScreen(vm: MainViewModel, list: List<ShoppingEntity>, restock: List<
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                 ),
-                placeholder = { Text("Add to the list") }, singleLine = true,
+                placeholder = { Text("Milk, eggs, bread") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { vm.addShopping(text); text = "" }),
-                trailingIcon = { IconButton({ vm.addShopping(text); text = "" }, enabled = text.isNotBlank()) { Icon(Icons.Filled.Add, "Add") } },
+                keyboardActions = KeyboardActions(onDone = { vm.addTyped(text); text = "" }),
+                trailingIcon = { IconButton({ vm.addTyped(text); text = "" }, enabled = text.isNotBlank()) { Icon(Icons.Filled.Add, "Add") } },
             )
         }
         if (restock.isNotEmpty()) item {
@@ -84,6 +97,13 @@ fun ShoppingScreen(vm: MainViewModel, list: List<ShoppingEntity>, restock: List<
             grouped.forEach { (cat, l) ->
                 item(key = "h-${cat.name}") { SectionHeader("${cat.emoji} ${cat.label}", l.size) }
                 itemsIndexed(l, key = { _, s -> s.id }) { i, s -> ShopRow(vm, s, i, l.size, Modifier.animateItem(), prices.cheapestFor(s.name)) }
+            }
+            item(key = "share") {
+                val context = LocalContext.current
+                TextButton({ share(context, listText(open)) }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    Icon(Icons.Filled.Share, null, Modifier.size(18.dp))
+                    Text("Share the list", Modifier.padding(start = 8.dp))
+                }
             }
         }
         if (done.isNotEmpty()) {

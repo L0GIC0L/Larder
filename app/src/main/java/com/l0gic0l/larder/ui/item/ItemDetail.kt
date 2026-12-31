@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExposureNeg1
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Restore
@@ -149,6 +150,7 @@ fun ItemDetailPane(
                 val actions = buildList {
                     if (it.kind == Kind.FOOD) {
                         add(Action(Icons.Filled.CheckCircle, "Used up") { vm.setStatus(it, ItemStatus.USED) })
+                        if (it.countable) add(Action(Icons.Filled.ExposureNeg1, "Used one of ${it.quantity.toInt()}") { vm.useOne(it) })
                         add(Action(Icons.Filled.DeleteSweep, "Thrown out") { vm.setStatus(it, ItemStatus.WASTED) })
                         if (it.openedDate == null) add(Action(Icons.Filled.LockOpen, "Opened") { vm.opened(it) })
                         if (it.storage != Storage.FRIDGE) add(Action(Icons.Filled.Kitchen, "To fridge") { vm.move(it, Storage.FRIDGE) })
@@ -156,6 +158,7 @@ fun ItemDetailPane(
                         if (it.storage != Storage.PANTRY) add(Action(Icons.Filled.Inventory2, "To pantry") { vm.move(it, Storage.PANTRY) })
                     } else if (it.kind == Kind.CONSUMABLE) {
                         add(Action(Icons.Filled.CheckCircle, "Used up") { vm.setStatus(it, ItemStatus.USED) })
+                        if (it.countable) add(Action(Icons.Filled.ExposureNeg1, "Used one of ${it.quantity.toInt()}") { vm.useOne(it) })
                     } else {
                         add(Action(Icons.AutoMirrored.Filled.AssignmentReturn, "Returned") { vm.setStatus(it, ItemStatus.RETURNED) })
                         add(Action(Icons.Filled.DeleteSweep, "Sold / gone") { vm.setStatus(it, ItemStatus.GONE) })

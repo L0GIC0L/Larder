@@ -179,6 +179,30 @@ class FlowsTest {
         }
     }
 
+    @Test fun severalThingsTypedAtOnceAreAsManyRows() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            click("List", exact = true)
+            compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("milk, eggs , bread")
+            clickIcon("Add")
+            waitForText("Bread"); waitForText("Eggs"); waitForText("Milk")
+            click("Share the list")
+            val sent = shadowOf(app).nextStartedActivity.let { androidx.core.content.IntentCompat.getParcelableExtra(it, Intent.EXTRA_INTENT, Intent::class.java)!! }
+            assertEquals(setOf("- Milk", "- Eggs", "- Bread"), sent.getStringExtra(Intent.EXTRA_TEXT)!!.lines().toSet())
+        }
+    }
+
+    @Test fun sixCansAreUsedOneByOne() {
+        val id = runBlocking { withContext(Dispatchers.IO) { app.container.db.items().insert(ItemEntity(
+            name = "Chickpeas", category = Category.CANNED, storage = Storage.PANTRY, quantity = 3.0, price = 3.60, purchaseDate = LocalDate.now(), expiryDate = LocalDate.now().plusDays(400),
+        )) } }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitForText("3 left"); click("Chickpeas"); click("Used one of 3"); waitForText("Used one of 2"); click("Used one of 2")
+            waitUntil("the last one") { items().single { it.id == id }.quantity == 1.0 }
+            assertEquals("what was spent stays", 3.60, items().sumOf { it.price }, 0.001)
+            assertEquals(2, items().count { it.status == ItemStatus.USED })
+        }
+    }
+
     @Test fun searchFindsWhatYouOwn() {
         runBlocking {
             withContext(Dispatchers.IO) {

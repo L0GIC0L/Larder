@@ -16,6 +16,7 @@ import com.l0gic0l.larder.data.MatchSource
 import com.l0gic0l.larder.data.ReceiptEntity
 import com.l0gic0l.larder.data.ShoppingEntity
 import com.l0gic0l.larder.data.UiPrefs
+import com.l0gic0l.larder.domain.AskContext
 import com.l0gic0l.larder.domain.Category
 import com.l0gic0l.larder.domain.ItemStatus
 import com.l0gic0l.larder.domain.Duplicates
@@ -57,6 +58,12 @@ private val AndroidViewModel.c get() = getApplication<LarderApp>().container
 
 private fun ItemEntity.toPurchase() = Purchase(id, name, brand, store, purchaseDate, price, quantity, category)
 
+/** The food thrown out most often, twice at least. */
+internal fun wastedMost(items: List<ItemEntity>): List<Triple<String, Int, Double>> = items.filter { Prices.key(it.name).isNotBlank() }
+    .groupBy { Prices.key(it.name) }.values.filter { it.size > 1 }
+    .map { l -> Triple(l.maxBy { it.id }.name, l.size, l.sumOf { it.price }) }
+    .sortedWith(compareByDescending<Triple<String, Int, Double>> { it.second }.thenByDescending { it.third }).take(3)
+
 data class Stats(
     val monthSpend: Double = 0.0,
     val lastMonthSpend: Double = 0.0,
@@ -66,6 +73,8 @@ data class Stats(
     val used90: Int = 0,
     val wasted90: Int = 0,
     val wastedValue90: Double = 0.0,
+    /** What was thrown out more than once: name, how often, and what it cost. */
+    val wastedMost: List<Triple<String, Int, Double>> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -110,8 +119,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repo.receipts.spendByMonth(monthStart.minusMonths(11)),
             repo.items.spendByCategory(monthStart.minusMonths(2)),
             repo.receipts.spendByStore(monthStart.minusMonths(2)),
-            combine(repo.items.usedSince(from90), repo.items.wastedSince(from90), repo.items.wastedValueSince(from90)) { a, b, v -> Triple(a, b, v) },
-        ) { months, cats, stores, waste ->
+            combine(repo.items.usedSince(from90), repo.items.wastedSince(from90), repo.items.wastedValueSince(from90), repo.items.wastedItems(from90).map(::wastedMost)) { a, b, v, m -> Triple(a, b, v) to m },
+        ) { months, cats, stores, (waste, most) ->
             val thisKey = "%04d-%02d".format(today.year, today.monthValue)
             val last = monthStart.minusMonths(1)
             val lastKey = "%04d-%02d".format(last.year, last.monthValue)
@@ -121,7 +130,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 byCategory = cats.mapNotNull { cs -> Category.fromKey(cs.category)?.let { it to cs.total } }.filter { it.first != Category.FEE },
                 byStore = stores.map { Triple(it.store, it.total, it.visits) },
                 byMonth = months.map { it.month to it.total },
-                used90 = waste.first, wasted90 = waste.second, wastedValue90 = waste.third,
+                used90 = waste.first, wasted90 = waste.second, wastedValue90 = waste.third, wastedMost = most,
             )
         }.state(Stats())
     }
@@ -151,6 +160,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         autoListed.remove(item.id)?.let { repo.shopping.deleteById(it) }
     }
     fun move(item: ItemEntity, storage: Storage) = viewModelScope.launch { repo.move(item, storage) }
+    fun useOne(item: ItemEntity) = viewModelScope.launch { repo.useOne(item) }
     fun opened(item: ItemEntity) = viewModelScope.launch { repo.markOpened(item) }
     fun save(item: ItemEntity) = viewModelScope.launch { repo.updateItem(item) }
     fun delete(item: ItemEntity) = viewModelScope.launch { repo.items.delete(item) }
@@ -165,6 +175,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repo.addToShopping(name.trim(), cat)
         }
     }
+    /** What was typed: several things with commas between them are as many rows. */
+    fun addTyped(text: String) = text.split(',', ';', '\n').filter { it.isNotBlank() }.forEach { addShopping(it.trim().replaceFirstChar(Char::uppercase)) }
     fun toggleShopping(s: ShoppingEntity) = viewModelScope.launch { repo.shopping.upsert(s.copy(done = !s.done)) }
     fun deleteShopping(s: ShoppingEntity) = viewModelScope.launch { repo.shopping.delete(s) }
     fun clearDone() = viewModelScope.launch { repo.shopping.clearDone() }
@@ -412,12 +424,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(text: String) {
         if (text.isBlank() || busy.value) return
-        val history = _messages.value.chunked(2).filter { it.size == 2 && it[0].fromUser }.map { it[0].text to it[1].text }.takeLast(4)
+        val history = _messages.value.chunked(2).filter { it.size == 2 && it[0].fromUser }.map { it[0].text to it[1].text }.takeLast(4).let { AskContext.recent(it) }
         _messages.update { it + ChatMessage(true, text) + ChatMessage(false, "") }
         busy.value = true
         viewModelScope.launch {
             try {
-                val system = buildSystem()
+                val system = buildSystem(text)
                 c.llm.stream(system, history, text).collect { partial ->
                     _messages.update { list -> list.dropLast(1) + ChatMessage(false, partial) }
                 }
@@ -431,24 +443,27 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clear() { _messages.value = emptyList() }
 
-    private suspend fun buildSystem(): String {
-        val today = LocalDate.now()
+    private suspend fun buildSystem(question: String): String {
         val active = c.repo.items.activeNow()
+        val food = active.filter { it.kind == Kind.FOOD }.sortedBy { it.expiryDate ?: LocalDate.MAX }
+        val things = active.filter { it.kind != Kind.FOOD }.sortedByDescending { it.purchaseDate }
         val receipts = c.repo.receipts.everything().sortedByDescending { it.date }.take(15)
-        val food = active.filter { it.kind == Kind.FOOD }.sortedBy { it.expiryDate ?: LocalDate.MAX }.take(120)
-        val things = active.filter { it.kind != Kind.FOOD }.take(80)
-        return buildString {
-            appendLine("You are Larder, a concise household assistant living on the user's phone. Today is $today.")
-            appendLine("Answer using ONLY the inventory and receipts below. If something is not listed, say so. Keep answers short and practical.")
-            appendLine()
-            appendLine("FOOD IN STOCK (name | storage | expires):")
-            food.forEach { appendLine("- ${it.name} | ${it.storage.label} | ${it.expiryDate ?: "no date"}${if (it.openedDate != null) " | opened" else ""}") }
-            appendLine()
-            appendLine("OTHER THINGS OWNED (name | category | bought | store | price):")
-            things.forEach { appendLine("- ${it.name} | ${it.category.label} | ${it.purchaseDate} | ${it.store} | ${"%.2f".format(it.price)}") }
-            appendLine()
-            appendLine("RECENT RECEIPTS (store | date | total):")
-            receipts.forEach { appendLine("- ${it.store} | ${it.date} | ${it.total?.let { t -> "%.2f".format(t) } ?: "?"}") }
-        }
+        return AskContext.build(
+            LocalDate.now(), question,
+            listOf(
+                AskContext.Part(
+                    "FOOD IN STOCK (name | storage | expires):",
+                    food.map { "${it.name} | ${it.storage.label} | ${it.expiryDate ?: "no date"}${if (it.openedDate != null) " | opened" else ""}" }, 0.6,
+                ),
+                AskContext.Part(
+                    "OTHER THINGS OWNED (name | category | bought | store | price):",
+                    things.map { "${it.name} | ${it.category.label} | ${it.purchaseDate} | ${it.store} | ${"%.2f".format(it.price)}" }, 0.28,
+                ),
+                AskContext.Part(
+                    "RECENT RECEIPTS (store | date | total):",
+                    receipts.map { "${it.store} | ${it.date} | ${it.total?.let { t -> "%.2f".format(t) } ?: "?"}" }, 0.12,
+                ),
+            ),
+        )
     }
 }

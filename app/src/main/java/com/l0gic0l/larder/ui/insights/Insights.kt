@@ -92,6 +92,15 @@ fun InsightsScreen(stats: Stats, hasData: Boolean, prices: PriceInsights = Price
                     "${stats.used90} used · ${stats.wasted90} thrown out · ${stats.wastedValue90.asMoney()} wasted",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (stats.wastedMost.isNotEmpty()) {
+                    Text("Thrown out most often", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
+                    stats.wastedMost.forEach { (name, times, cost) ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            Text("$times times · ${cost.asMoney()}", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
             }
         }
     }

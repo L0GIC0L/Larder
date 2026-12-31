@@ -68,6 +68,8 @@ data class ItemEntity(
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     val kind: Kind get() = category.kind
+    /** Several that can be used one at a time, and not something weighed. */
+    val countable: Boolean get() = quantity >= 2 && quantity % 1.0 == 0.0 && kind != Kind.DURABLE
     fun daysLeft(today: LocalDate = LocalDate.now()): Long? = expiryDate?.let { ChronoUnit.DAYS.between(today, it) }
 }
 
