@@ -27,11 +27,11 @@ What Larder could do next, in the order it is worth doing. What is out is in the
 - [x] Your own meals on Home, with what is missing put on the list in one tap
 - [x] Leftovers go into the fridge with a date of their own
 
+## 1.7: a week ahead
+
+- [x] A week of meals from what is there, soonest first
+
 ## Next
-
-- [ ] **A week of meals** from what is there, soonest first.
-
-## Later
 
 - [ ] **Reading a package.** Name and date from one photo, once Tritomite can look at pictures.
 - [ ] **A shared household.** Two phones with one pantry over a synced folder, without an account.

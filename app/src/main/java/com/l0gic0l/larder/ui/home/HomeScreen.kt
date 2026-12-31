@@ -40,6 +40,20 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.l0gic0l.larder.data.MealEntity
 import com.l0gic0l.larder.domain.MealCheck
 import com.l0gic0l.larder.domain.Meals
+import com.l0gic0l.larder.domain.DayPlan
+import com.l0gic0l.larder.domain.Ingredient
+import com.l0gic0l.larder.domain.Kind
+import com.l0gic0l.larder.domain.Week
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -128,7 +142,7 @@ fun HomeScreen(
             val gone = when (food.size) { 0 -> ""; 1 -> "${food[0].name}: used up"; else -> "${food.size} items used up" }
             undo.show(listOf(gone, if (keep) "leftovers in the fridge" else "").filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar(Char::uppercase)) { food.forEach(vm::restore); left?.let(vm::undoLeftover) }
         }
-        item(key = "cook") { Arriving(1) { CookCard(overview.ideas, onCook, onMoreIdeas, cooked) } }
+        item(key = "cook") { Arriving(1) { CookCard(vm, overview.ideas, stock, meals.map { it.first }, onCook, onMoreIdeas, cooked) } }
         item(key = "meals") { Arriving(2) { MealsCard(vm, meals, shopping.filter { !it.done }, cooked) } }
         if (overview.returns.isNotEmpty()) item(key = "returns") { Arriving(3) { ReturnsCard(overview.returns, onOpenItem) } }
         item(key = "list") { Arriving(4) { ShoppingCard(shopping.filter { !it.done }) { onGo(Tab.LIST) } } }
@@ -163,8 +177,9 @@ private fun UseSoonCard(vm: MainViewModel, undo: UndoBar, o: Overview, onOpenIte
 }
 
 @Composable
-private fun CookCard(ideas: List<CookIdea>, onCook: (CookIdea) -> Unit, onMore: () -> Unit, onCooked: (String, List<Long>, Boolean) -> Unit) {
+private fun CookCard(vm: MainViewModel, ideas: List<CookIdea>, stock: List<ItemEntity>, own: List<MealEntity>, onCook: (CookIdea) -> Unit, onMore: () -> Unit, onCooked: (String, List<Long>, Boolean) -> Unit) {
     var cooked by remember { mutableStateOf<CookIdea?>(null) }
+    var week by rememberSaveable { mutableStateOf(false) }
     HomeCard("What to cook") {
         if (ideas.isEmpty()) Note("No ideas from what's in stock yet.")
         ideas.forEach { idea ->
@@ -178,13 +193,57 @@ private fun CookCard(ideas: List<CookIdea>, onCook: (CookIdea) -> Unit, onMore: 
                 },
             )
         }
-        TextButton(onMore, Modifier.padding(start = 8.dp)) {
-            Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("More ideas")
+        FlowRow(Modifier.padding(start = 8.dp)) {
+            TextButton(onMore) {
+                Icon(Icons.Filled.AutoAwesome, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("More ideas")
+            }
+            TextButton({ week = true }) {
+                Icon(Icons.Filled.DateRange, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Plan a week")
+            }
         }
     }
+    if (week) WeekSheet(vm, stock, own, { week = false }) { week = false; onCook(it) }
     cooked?.let { idea -> CookedDialog(idea, onDismiss = { cooked = null }) { ids, keep -> cooked = null; onCooked(idea.name, ids, keep) } }
+}
+
+/** Seven days of meals from what is there. It is worked out anew each time, so it always fits the pantry. */
+@Composable
+private fun WeekSheet(vm: MainViewModel, stock: List<ItemEntity>, own: List<MealEntity>, onDismiss: () -> Unit, onCook: (CookIdea) -> Unit) = ModalBottomSheet(onDismiss) {
+    var without by remember { mutableStateOf(emptySet<String>()) }
+    val today = LocalDate.now()
+    val plan by produceState<List<DayPlan>?>(null, stock, own, without) {
+        value = withContext(Dispatchers.Default) {
+            Week.plan(stock.filter { it.kind == Kind.FOOD }.map { Ingredient(it.id, it.name, it.category, it.expiryDate) }, own.map { it.name to it.things }, today, without)
+        }
+    }
+    val days = plan ?: return@ModalBottomSheet
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Text("A week of meals", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.headlineSmall)
+        Note("From what you have, with what goes first eaten first.")
+        val format = DateTimeFormatter.ofPattern("EEEE")
+        days.forEach { d ->
+            val name = when (d.day) { today -> "Today"; today.plusDays(1) -> "Tomorrow"; else -> d.day.format(format) }
+            val idea = d.idea
+            if (idea == null) ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent), overlineContent = { Text(name) },
+                headlineContent = { Text("Nothing left to cook from", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            ) else ListItem(
+                modifier = Modifier.clickable { onCook(idea) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                leadingContent = { EmojiBadge(idea.emoji, 40.dp) },
+                overlineContent = { Text(name) },
+                headlineContent = { Text(idea.name) },
+                supportingContent = { Text(if (d.missing.isEmpty()) idea.uses.joinToString(" · ") { it.name } else "Missing: " + d.missing.joinToString()) },
+                trailingContent = { IconButton({ without = without + idea.name }) { Icon(Icons.Filled.Refresh, "Something else than ${idea.name}") } },
+            )
+        }
+        val missing = days.flatMap { it.missing }.distinct()
+        if (missing.isNotEmpty()) TextButton({ missing.forEach(vm::addShopping); onDismiss() }, Modifier.padding(start = 12.dp)) { Text("Put what is missing on the list") }
+    }
 }
 
 /** The meals of one's own: whether everything is there, or what to buy for them. */

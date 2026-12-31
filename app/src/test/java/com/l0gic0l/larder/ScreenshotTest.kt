@@ -132,6 +132,10 @@ abstract class ScreensBase {
         // The dialog is a window of its own: capture the whole screen.
         com.github.takahirom.roborazzi.captureScreenRoboImage("build/outputs/roborazzi/$prefix-0b-cooked.png")
     }
+    @Test fun week() {
+        show(); compose.onNodeWithText("Plan a week").performScrollTo(); compose.waitForIdle(); tap("Plan a week")
+        com.github.takahirom.roborazzi.captureScreenRoboImage("build/outputs/roborazzi/$prefix-0d-week.png")
+    }
     @Test fun meals() {
         show(); compose.onNodeWithText("Your meals").performScrollTo(); compose.waitForIdle(); shot("0c-meals")
     }
