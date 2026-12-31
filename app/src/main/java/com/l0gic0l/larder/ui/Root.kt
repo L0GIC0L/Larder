@@ -272,6 +272,8 @@ private fun Home(
     val restock by main.restock.collectAsStateWithLifecycle()
     val stats by main.stats.collectAsStateWithLifecycle()
     val prices by main.prices.collectAsStateWithLifecycle()
+    val due by main.due.collectAsStateWithLifecycle()
+    val trip by main.trip.collectAsStateWithLifecycle()
     val queue by scan.queue.collectAsStateWithLifecycle()
     val overview by main.overview.collectAsStateWithLifecycle()
 
@@ -381,7 +383,7 @@ private fun Home(
                         ThingsList(main, active, sel, undo, open, onScan = onScan)
                     }
                     Tab.RECEIPTS -> ReceiptsListDetail(main, receipts, jumpToReceipt.takeIf { here }, onAlone, onConsumed = { jumpToReceipt = null }, onScan = onScan)
-                    Tab.LIST -> ShoppingScreen(main, shopping, restock, prices)
+                    Tab.LIST -> ShoppingScreen(main, shopping, restock, prices, due, trip)
                     Tab.INSIGHTS -> InsightsScreen(stats, hasData = !receipts.isNullOrEmpty(), prices = prices, budget = settings.monthlyBudget, arrive = first)
                     Tab.HOME -> HomeScreen(
                         vm = main, undo = undo,

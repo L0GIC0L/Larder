@@ -191,6 +191,21 @@ class FlowsTest {
         }
     }
 
+    @Test fun whatIsDueGoesOnTheListAndTheListAloneInTheStore() {
+        runBlocking { withContext(Dispatchers.IO) { for (days in listOf(21L, 14L, 7L)) app.container.db.items().insert(ItemEntity(
+            name = "Oat Milk", category = Category.DAIRY, storage = Storage.FRIDGE, price = 3.99, store = "Aldi", purchaseDate = LocalDate.now().minusDays(days),
+        )) } }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            click("List", exact = true)
+            waitForText("Probably running low")
+            click("Oat Milk, every 7 days")
+            waitForText("About $3.99")
+            click("In the store")
+            waitUntil("only the list is left") { compose.onAllNodesWithText("About $3.99").fetchSemanticsNodes().isEmpty() }
+            waitForText("Oat Milk")
+        }
+    }
+
     @Test fun sixCansAreUsedOneByOne() {
         val id = runBlocking { withContext(Dispatchers.IO) { app.container.db.items().insert(ItemEntity(
             name = "Chickpeas", category = Category.CANNED, storage = Storage.PANTRY, quantity = 3.0, price = 3.60, purchaseDate = LocalDate.now(), expiryDate = LocalDate.now().plusDays(400),
