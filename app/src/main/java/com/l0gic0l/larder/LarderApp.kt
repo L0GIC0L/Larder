@@ -20,6 +20,7 @@ import com.l0gic0l.larder.data.ScanWorker
 import com.l0gic0l.tritomite.client.Tritomite
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -52,6 +53,10 @@ class LarderApp : Application() {
         private set
     private var started = 0
 
+    /** Finishes a restore and sets the schedules. Tests wait for it, or it would take the restore of theirs for its own. */
+    internal lateinit var starting: Job
+        private set
+
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
@@ -75,7 +80,7 @@ class LarderApp : Application() {
         container.scope.launch { container.oldModels.move() }
         // Receipts still waiting from last time (app closed or killed mid-read) carry on.
         if (container.queue.hasQueued()) runCatching { ScanWorker.start(this) }
-        container.scope.launch {
+        starting = container.scope.launch {
             // First a finished restore (it may bring back the reminder time), then the schedules.
             container.backup.finishRestore(keep = container.queue.jobs.value.flatMap { it.images }.toSet())
             val s = container.settings.current()
